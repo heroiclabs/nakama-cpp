@@ -25,15 +25,9 @@
 #include <nakama-cpp/NTypes.h>
 #include <nakama-cpp/NExport.h>
 #include <nakama-cpp/NSessionInterface.h>
-#include <nakama-cpp/data/NMatch.h>
-#include <nakama-cpp/data/NRpc.h>
+#include <nakama-cpp/NRtTypes.gen.h>
 #include <nakama-cpp/realtime/NRtClientListenerInterface.h>
 #include <nakama-cpp/realtime/NRtTransportInterface.h>
-#include <nakama-cpp/realtime/rtdata/NChannel.h>
-#include <nakama-cpp/realtime/rtdata/NChannelMessageAck.h>
-#include <nakama-cpp/realtime/rtdata/NMatchmakerTicket.h>
-#include <nakama-cpp/realtime/rtdata/NUserPresence.h>
-#include <nakama-cpp/realtime/rtdata/NStatus.h>
 #include <nakama-cpp/NPlatformParams.h>
 
 NAKAMA_NAMESPACE_BEGIN
@@ -182,10 +176,10 @@ NAKAMA_NAMESPACE_BEGIN
          */
         virtual void joinChat(
             const std::string& target,
-            NChannelType type,
+            NRtChannelJoinType type,
             const std::optional<bool>& persistence = std::nullopt,
             const std::optional<bool>& hidden = std::nullopt,
-            std::function<void (NChannelPtr)> successCallback = nullptr,
+            std::function<void(NRtChannelPtr)> successCallback = nullptr,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -209,7 +203,7 @@ NAKAMA_NAMESPACE_BEGIN
         virtual void writeChatMessage(
             const std::string& channelId,
             const std::string& content,
-            std::function<void(const NChannelMessageAck&)> successCallback = nullptr,
+            std::function<void(const NRtChannelMessageAck&)> successCallback = nullptr,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -224,7 +218,7 @@ NAKAMA_NAMESPACE_BEGIN
             const std::string& channelId,
             const std::string& messageId,
             const std::string& content,
-            std::function<void(const NChannelMessageAck&)> successCallback = nullptr,
+            std::function<void(const NRtChannelMessageAck&)> successCallback = nullptr,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -237,7 +231,7 @@ NAKAMA_NAMESPACE_BEGIN
         virtual void removeChatMessage(
             const std::string& channelId,
             const std::string& messageId,
-            std::function<void(const NChannelMessageAck&)> successCallback = nullptr,
+            std::function<void(const NRtChannelMessageAck&)> successCallback = nullptr,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -245,7 +239,7 @@ NAKAMA_NAMESPACE_BEGIN
          * Create a multiplayer match on the server.
          */
         virtual void createMatch(
-            std::function<void(const NMatch&)> successCallback,
+            std::function<void(const NRtMatch&)> successCallback,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -257,7 +251,7 @@ NAKAMA_NAMESPACE_BEGIN
         virtual void joinMatch(
             const std::string& matchId,
             const NStringMap& metadata,
-            std::function<void(const NMatch&)> successCallback,
+            std::function<void(const NRtMatch&)> successCallback,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -268,7 +262,7 @@ NAKAMA_NAMESPACE_BEGIN
          */
         virtual void joinMatchByToken(
             const std::string& token,
-            std::function<void(const NMatch&)> successCallback,
+            std::function<void(const NRtMatch&)> successCallback,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -300,14 +294,14 @@ NAKAMA_NAMESPACE_BEGIN
             const NStringMap& stringProperties = {},
             const NStringDoubleMap& numericProperties = {},
             const std::optional<int32_t>& countMultiple = std::nullopt,
-            std::function<void(const NMatchmakerTicket&)> successCallback = nullptr,
+            std::function<void(const NRtMatchmakerTicket&)> successCallback = nullptr,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
         /**
          * Leave the matchmaker pool by ticket.
          *
-         * @param ticket The ticket returned by the matchmaker on join. See <c>NMatchmakerTicket.ticket</c>.
+         * @param ticket The ticket returned by the matchmaker on join. See <c>NRtMatchmakerTicket.ticket</c>.
          */
         virtual void removeMatchmaker(
             const std::string& ticket,
@@ -329,7 +323,7 @@ NAKAMA_NAMESPACE_BEGIN
             const std::string& matchId,
             std::int64_t opCode,
             const NBytes& data,
-            const std::vector<NUserPresence>& presences = {}
+            const std::vector<NRtUserPresence>& presences = {}
         ) = 0;
 
         /**
@@ -339,7 +333,7 @@ NAKAMA_NAMESPACE_BEGIN
          */
         virtual void followUsers(
             const std::vector<std::string>& userIds,
-            std::function<void(const NStatus&)> successCallback = nullptr,
+            std::function<void(const NRtStatus&)> successCallback = nullptr,
             RtErrorCallback errorCallback = nullptr
         ) = 0;
 
@@ -384,7 +378,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param partyId The party ID to accept the join request for.
          * @param presence The presence to accept as a party member.
          */
-        virtual void acceptPartyMember(const std::string& partyId, NUserPresence& presence, std::function<void()> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
+        virtual void acceptPartyMember(const std::string& partyId, NRtUserPresence& presence, std::function<void()> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
 
         /**
          * Begin matchmaking as a party.
@@ -399,7 +393,7 @@ NAKAMA_NAMESPACE_BEGIN
         virtual void addMatchmakerParty(const std::string& partyId, const std::string& query, int32_t minCount, int32_t maxCount,
             const NStringMap& stringProperties = {}, const NStringDoubleMap& numericProperties = {},
             const std::optional<int32_t>& countMultiple = std::nullopt,
-            std::function<void(const NPartyMatchmakerTicket&)> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
+            std::function<void(const NRtPartyMatchmakerTicket&)> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
 
         /**
          * End a party, kicking all party members and closing it.
@@ -412,7 +406,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param open Whether or not the party will require join requests to be approved by the party leader.
          * @param maxSize Maximum number of party members.
          */
-        virtual void createParty(bool open, int maxSize, std::function<void(const NParty&)> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
+        virtual void createParty(bool open, int maxSize, std::function<void(const NRtParty&)> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
 
         /**
          * Join a party.
@@ -430,14 +424,14 @@ NAKAMA_NAMESPACE_BEGIN
          * Request a list of pending join requests for a party.
          * @param partyId Party ID.
          */
-        virtual void listPartyJoinRequests(const std::string& partyId, std::function<void(const NPartyJoinRequest&)> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
+        virtual void listPartyJoinRequests(const std::string& partyId, std::function<void(const NRtPartyJoinRequest&)> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
 
         /**
          * Promote a new party leader.
          * @param partyId Party ID.
          * @param partyMember The presence of an existing party member to promote as the new leader.
          */
-        virtual void promotePartyMember(const std::string& partyId, NUserPresence& partyMember, std::function<void()> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
+        virtual void promotePartyMember(const std::string& partyId, NRtUserPresence& partyMember, std::function<void()> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
 
         /**
          * Cancel a party matchmaking process using a ticket.
@@ -451,7 +445,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param partyId Party ID to remove/reject from.
          * @param presence The presence to remove or reject.
          */
-        virtual void removePartyMember(const std::string& partyId, NUserPresence& presence, std::function<void()> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
+        virtual void removePartyMember(const std::string& partyId, NRtUserPresence& presence, std::function<void()> successCallback = nullptr, RtErrorCallback errorCallback = nullptr) = 0;
 
         /**
          * Send data to a party.
@@ -469,9 +463,9 @@ NAKAMA_NAMESPACE_BEGIN
          * @param persistence True if chat messages should be stored.
          * @param hidden True if the user should be hidden on the channel.
          */
-        virtual std::future<NChannelPtr> joinChatAsync(
+        virtual std::future<NRtChannelPtr> joinChatAsync(
             const std::string& target,
-            NChannelType type,
+            NRtChannelJoinType type,
             const std::optional<bool>& persistence = std::nullopt,
             const std::optional<bool>& hidden = std::nullopt
         ) = 0;
@@ -491,7 +485,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param channelId The channel to send on.
          * @param content The content of the chat message. Must be a JSON object.
          */
-        virtual std::future<NChannelMessageAck> writeChatMessageAsync(
+        virtual std::future<NRtChannelMessageAck> writeChatMessageAsync(
             const std::string& channelId,
             const std::string& content
         ) = 0;
@@ -503,7 +497,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param messageId The ID of the message to update.
          * @param content The content update for the message. Must be a JSON object.
          */
-        virtual std::future<NChannelMessageAck> updateChatMessageAsync(
+        virtual std::future<NRtChannelMessageAck> updateChatMessageAsync(
             const std::string& channelId,
             const std::string& messageId,
             const std::string& content
@@ -523,14 +517,14 @@ NAKAMA_NAMESPACE_BEGIN
         /**
          * Create a multiplayer match on the server.
          */
-        virtual std::future<NMatch> createMatchAsync() = 0;
+        virtual std::future<NRtMatch> createMatchAsync() = 0;
 
         /**
          * Join a multiplayer match by ID.
          *
          * @param matchId A match ID.
          */
-        virtual std::future<NMatch> joinMatchAsync(
+        virtual std::future<NRtMatch> joinMatchAsync(
             const std::string& matchId,
             const NStringMap& metadata
         ) = 0;
@@ -540,7 +534,7 @@ NAKAMA_NAMESPACE_BEGIN
          *
          * @param token A matchmaker ticket result object.
          */
-        virtual std::future<NMatch> joinMatchByTokenAsync(
+        virtual std::future<NRtMatch> joinMatchByTokenAsync(
             const std::string& token
         ) = 0;
 
@@ -563,7 +557,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param numericProperties A set of k/v numeric properties to provide in searches.
          * @param countMultiple An optional multiple of the matched count that must be satisfied.
          */
-        virtual std::future<NMatchmakerTicket> addMatchmakerAsync(
+        virtual std::future<NRtMatchmakerTicket> addMatchmakerAsync(
             const std::optional<int32_t>& minCount = std::nullopt,
             const std::optional<int32_t>& maxCount = std::nullopt,
             const std::optional<std::string>& query = std::nullopt,
@@ -575,7 +569,7 @@ NAKAMA_NAMESPACE_BEGIN
         /**
          * Leave the matchmaker pool by ticket.
          *
-         * @param ticket The ticket returned by the matchmaker on join. See <c>NMatchmakerTicket.ticket</c>.
+         * @param ticket The ticket returned by the matchmaker on join. See <c>NRtMatchmakerTicket.ticket</c>.
          */
         virtual std::future<void> removeMatchmakerAsync(
             const std::string& ticket
@@ -595,7 +589,7 @@ NAKAMA_NAMESPACE_BEGIN
             const std::string& matchId,
             std::int64_t opCode,
             const NBytes& data,
-            const std::vector<NUserPresence>& presences = {}
+            const std::vector<NRtUserPresence>& presences = {}
         ) = 0;
 
         /**
@@ -603,7 +597,7 @@ NAKAMA_NAMESPACE_BEGIN
          *
          * @param userIds The user Ids to follow.
          */
-        virtual std::future<NStatus> followUsersAsync(
+        virtual std::future<NRtStatus> followUsersAsync(
             const std::vector<std::string>& userIds
         ) = 0;
 
@@ -642,7 +636,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param partyId The party ID to accept the join request for.
          * @param presence The presence to accept as a party member.
          */
-        virtual std::future<void> acceptPartyMemberAsync(const std::string& partyId, NUserPresence& presence) = 0;
+        virtual std::future<void> acceptPartyMemberAsync(const std::string& partyId, NRtUserPresence& presence) = 0;
 
         /**
          * Begin matchmaking as a party.
@@ -654,7 +648,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param numericProperties Numeric properties.
          * @param countMultiple An optional multiple of the matched count that must be satisfied.
          */
-        virtual std::future<NPartyMatchmakerTicket> addMatchmakerPartyAsync(const std::string& partyId, const std::string& query, int32_t minCount, int32_t maxCount,
+        virtual std::future<NRtPartyMatchmakerTicket> addMatchmakerPartyAsync(const std::string& partyId, const std::string& query, int32_t minCount, int32_t maxCount,
             const NStringMap& stringProperties = {}, const NStringDoubleMap& numericProperties = {},
             const std::optional<int32_t>& countMultiple = std::nullopt) = 0;
 
@@ -669,7 +663,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param open Whether or not the party will require join requests to be approved by the party leader.
          * @param maxSize Maximum number of party members.
          */
-        virtual std::future<NParty> createPartyAsync(bool open, int maxSize) = 0;
+        virtual std::future<NRtParty> createPartyAsync(bool open, int maxSize) = 0;
 
         /**
          * Join a party.
@@ -687,14 +681,14 @@ NAKAMA_NAMESPACE_BEGIN
          * Request a list of pending join requests for a party.
          * @param partyId Party ID.
          */
-        virtual std::future<NPartyJoinRequest> listPartyJoinRequestsAsync(const std::string& partyId) = 0;
+        virtual std::future<NRtPartyJoinRequest> listPartyJoinRequestsAsync(const std::string& partyId) = 0;
 
         /**
          * Promote a new party leader.
          * @param partyId Party ID.
          * @param partyMember The presence of an existing party member to promote as the new leader.
          */
-        virtual std::future<void> promotePartyMemberAsync(const std::string& partyId, NUserPresence& partyMember) = 0;
+        virtual std::future<void> promotePartyMemberAsync(const std::string& partyId, NRtUserPresence& partyMember) = 0;
 
         /**
          * Cancel a party matchmaking process using a ticket.
@@ -708,7 +702,7 @@ NAKAMA_NAMESPACE_BEGIN
          * @param partyId Party ID to remove/reject from.
          * @param presence The presence to remove or reject.
          */
-        virtual std::future<void> removePartyMemberAsync(const std::string& partyId, NUserPresence& presence) = 0;
+        virtual std::future<void> removePartyMemberAsync(const std::string& partyId, NRtUserPresence& presence) = 0;
 
         /**
          * Send data to a party.
