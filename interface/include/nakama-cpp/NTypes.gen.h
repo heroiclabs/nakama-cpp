@@ -126,6 +126,7 @@ struct NUser {
   std::string appleId;
 
 };
+using NUserPtr = std::shared_ptr<NUser>;
 
 /// Send a device to the server. Used with authenticate/link/unlink and user.
 struct NAccountDevice {
@@ -135,6 +136,7 @@ struct NAccountDevice {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountDevicePtr = std::shared_ptr<NAccountDevice>;
 
 /// A provider identity linked to a user's account.
 struct NAccountProviderIdentity {
@@ -144,6 +146,7 @@ struct NAccountProviderIdentity {
   std::string providerUserId;
 
 };
+using NAccountProviderIdentityPtr = std::shared_ptr<NAccountProviderIdentity>;
 
 /// A user with additional account details. Always the current user.
 struct NAccount {
@@ -165,6 +168,7 @@ struct NAccount {
   std::vector<NAccountProviderIdentity> providers;
 
 };
+using NAccountPtr = std::shared_ptr<NAccount>;
 
 /// Obtain a new authentication token using a refresh token.
 struct NAccountRefresh {
@@ -174,6 +178,7 @@ struct NAccountRefresh {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountRefreshPtr = std::shared_ptr<NAccountRefresh>;
 
 /// Send a Apple Sign In token to the server. Used with authenticate/link/unlink.
 struct NAccountApple {
@@ -183,6 +188,7 @@ struct NAccountApple {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountApplePtr = std::shared_ptr<NAccountApple>;
 
 /// Send a custom ID to the server. Used with authenticate/link/unlink.
 struct NAccountCustom {
@@ -192,6 +198,7 @@ struct NAccountCustom {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountCustomPtr = std::shared_ptr<NAccountCustom>;
 
 /// Send an email with password to the server. Used with authenticate/link/unlink.
 struct NAccountEmail {
@@ -203,6 +210,7 @@ struct NAccountEmail {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountEmailPtr = std::shared_ptr<NAccountEmail>;
 
 /// Send a Facebook token to the server. Used with authenticate/link/unlink.
 struct NAccountFacebook {
@@ -212,6 +220,7 @@ struct NAccountFacebook {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountFacebookPtr = std::shared_ptr<NAccountFacebook>;
 
 /// Send a Facebook Instant Game token to the server. Used with authenticate/link/unlink.
 struct NAccountFacebookInstantGame {
@@ -221,6 +230,7 @@ struct NAccountFacebookInstantGame {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountFacebookInstantGamePtr = std::shared_ptr<NAccountFacebookInstantGame>;
 
 /// Send Apple's Game Center account credentials to the server. Used with authenticate/link/unlink.
 struct NAccountGameCenter {
@@ -240,6 +250,7 @@ struct NAccountGameCenter {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountGameCenterPtr = std::shared_ptr<NAccountGameCenter>;
 
 /// Send a Google token to the server. Used with authenticate/link/unlink.
 struct NAccountGoogle {
@@ -249,6 +260,7 @@ struct NAccountGoogle {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountGooglePtr = std::shared_ptr<NAccountGoogle>;
 
 /// Send credentials for a runtime-registered authentication provider. Used with authenticate/link/unlink.
 struct NAccountProvider {
@@ -260,6 +272,7 @@ struct NAccountProvider {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountProviderPtr = std::shared_ptr<NAccountProvider>;
 
 /// Send a Steam token to the server. Used with authenticate/link/unlink.
 struct NAccountSteam {
@@ -269,6 +282,7 @@ struct NAccountSteam {
   std::map<std::string, std::string> vars;
 
 };
+using NAccountSteamPtr = std::shared_ptr<NAccountSteam>;
 
 /// Add one or more friends to the current user.
 struct NAddFriendsRequest {
@@ -280,6 +294,7 @@ struct NAddFriendsRequest {
   std::vector<std::string> usernames;
 
 };
+using NAddFriendsRequestPtr = std::shared_ptr<NAddFriendsRequest>;
 
 /// Add users to a group.
 struct NAddGroupUsersRequest {
@@ -289,6 +304,7 @@ struct NAddGroupUsersRequest {
   std::vector<std::string> userIds;
 
 };
+using NAddGroupUsersRequestPtr = std::shared_ptr<NAddGroupUsersRequest>;
 
 /// Authenticate against the server with a refresh token.
 struct NSessionRefreshRequest {
@@ -298,6 +314,7 @@ struct NSessionRefreshRequest {
   std::map<std::string, std::string> vars;
 
 };
+using NSessionRefreshRequestPtr = std::shared_ptr<NSessionRefreshRequest>;
 
 /// Log out a session, invalidate a refresh token, or log out all sessions/refresh tokens for a user.
 struct NSessionLogoutRequest {
@@ -307,6 +324,7 @@ struct NSessionLogoutRequest {
   std::string refreshToken;
 
 };
+using NSessionLogoutRequestPtr = std::shared_ptr<NSessionLogoutRequest>;
 
 /// Authenticate against the server with Apple Sign In.
 struct NAuthenticateAppleRequest {
@@ -320,6 +338,7 @@ struct NAuthenticateAppleRequest {
   std::optional<bool> importEmail;
 
 };
+using NAuthenticateAppleRequestPtr = std::shared_ptr<NAuthenticateAppleRequest>;
 
 /// Authenticate against the server with a custom ID.
 struct NAuthenticateCustomRequest {
@@ -331,6 +350,7 @@ struct NAuthenticateCustomRequest {
   std::string username;
 
 };
+using NAuthenticateCustomRequestPtr = std::shared_ptr<NAuthenticateCustomRequest>;
 
 /// Authenticate against the server with a device ID.
 struct NAuthenticateDeviceRequest {
@@ -342,6 +362,7 @@ struct NAuthenticateDeviceRequest {
   std::string username;
 
 };
+using NAuthenticateDeviceRequestPtr = std::shared_ptr<NAuthenticateDeviceRequest>;
 
 /// Authenticate against the server with email+password.
 struct NAuthenticateEmailRequest {
@@ -353,6 +374,7 @@ struct NAuthenticateEmailRequest {
   std::string username;
 
 };
+using NAuthenticateEmailRequestPtr = std::shared_ptr<NAuthenticateEmailRequest>;
 
 /// Authenticate against the server with Facebook.
 struct NAuthenticateFacebookRequest {
@@ -368,6 +390,7 @@ struct NAuthenticateFacebookRequest {
   std::optional<bool> importEmail;
 
 };
+using NAuthenticateFacebookRequestPtr = std::shared_ptr<NAuthenticateFacebookRequest>;
 
 /// Authenticate against the server with Facebook Instant Game token.
 struct NAuthenticateFacebookInstantGameRequest {
@@ -379,6 +402,7 @@ struct NAuthenticateFacebookInstantGameRequest {
   std::string username;
 
 };
+using NAuthenticateFacebookInstantGameRequestPtr = std::shared_ptr<NAuthenticateFacebookInstantGameRequest>;
 
 /// Authenticate against the server with Apple's Game Center.
 struct NAuthenticateGameCenterRequest {
@@ -390,6 +414,7 @@ struct NAuthenticateGameCenterRequest {
   std::string username;
 
 };
+using NAuthenticateGameCenterRequestPtr = std::shared_ptr<NAuthenticateGameCenterRequest>;
 
 /// Authenticate against the server with Google.
 struct NAuthenticateGoogleRequest {
@@ -403,6 +428,7 @@ struct NAuthenticateGoogleRequest {
   std::optional<bool> importEmail;
 
 };
+using NAuthenticateGoogleRequestPtr = std::shared_ptr<NAuthenticateGoogleRequest>;
 
 /// Authenticate against the server with a runtime-registered provider.
 struct NAuthenticateRequest {
@@ -414,6 +440,7 @@ struct NAuthenticateRequest {
   std::string username;
 
 };
+using NAuthenticateRequestPtr = std::shared_ptr<NAuthenticateRequest>;
 
 /// Authenticate against the server with Steam.
 struct NAuthenticateSteamRequest {
@@ -427,6 +454,7 @@ struct NAuthenticateSteamRequest {
   std::optional<bool> sync;
 
 };
+using NAuthenticateSteamRequestPtr = std::shared_ptr<NAuthenticateSteamRequest>;
 
 /// Ban users from a group.
 struct NBanGroupUsersRequest {
@@ -436,6 +464,7 @@ struct NBanGroupUsersRequest {
   std::vector<std::string> userIds;
 
 };
+using NBanGroupUsersRequestPtr = std::shared_ptr<NBanGroupUsersRequest>;
 
 /// Block one or more friends for the current user.
 struct NBlockFriendsRequest {
@@ -445,6 +474,7 @@ struct NBlockFriendsRequest {
   std::vector<std::string> usernames;
 
 };
+using NBlockFriendsRequestPtr = std::shared_ptr<NBlockFriendsRequest>;
 
 /// A message sent on a channel.
 struct NChannelMessage {
@@ -476,6 +506,7 @@ struct NChannelMessage {
   std::string userIdTwo;
 
 };
+using NChannelMessagePtr = std::shared_ptr<NChannelMessage>;
 
 /// A list of channel messages, usually a result of a list operation.
 struct NChannelMessageList {
@@ -489,6 +520,7 @@ struct NChannelMessageList {
   std::vector<NChannelMessage> messages;
 
 };
+using NChannelMessageListPtr = std::shared_ptr<NChannelMessageList>;
 
 /// Create a group with the current user as owner.
 struct NCreateGroupRequest {
@@ -506,6 +538,7 @@ struct NCreateGroupRequest {
   int32_t maxCount = 0;
 
 };
+using NCreateGroupRequestPtr = std::shared_ptr<NCreateGroupRequest>;
 
 /// Delete one or more friends for the current user.
 struct NDeleteFriendsRequest {
@@ -515,6 +548,7 @@ struct NDeleteFriendsRequest {
   std::vector<std::string> usernames;
 
 };
+using NDeleteFriendsRequestPtr = std::shared_ptr<NDeleteFriendsRequest>;
 
 /// Delete a group the user has access to.
 struct NDeleteGroupRequest {
@@ -522,6 +556,7 @@ struct NDeleteGroupRequest {
   std::string groupId;
 
 };
+using NDeleteGroupRequestPtr = std::shared_ptr<NDeleteGroupRequest>;
 
 /// Delete a leaderboard record.
 struct NDeleteLeaderboardRecordRequest {
@@ -529,6 +564,7 @@ struct NDeleteLeaderboardRecordRequest {
   std::string leaderboardId;
 
 };
+using NDeleteLeaderboardRecordRequestPtr = std::shared_ptr<NDeleteLeaderboardRecordRequest>;
 
 /// Delete one or more notifications for the current user.
 struct NDeleteNotificationsRequest {
@@ -536,6 +572,7 @@ struct NDeleteNotificationsRequest {
   std::vector<std::string> ids;
 
 };
+using NDeleteNotificationsRequestPtr = std::shared_ptr<NDeleteNotificationsRequest>;
 
 /// Delete a leaderboard record.
 struct NDeleteTournamentRecordRequest {
@@ -543,6 +580,7 @@ struct NDeleteTournamentRecordRequest {
   std::string tournamentId;
 
 };
+using NDeleteTournamentRecordRequestPtr = std::shared_ptr<NDeleteTournamentRecordRequest>;
 
 /// Storage objects to delete.
 struct NDeleteStorageObjectId {
@@ -554,6 +592,7 @@ struct NDeleteStorageObjectId {
   std::string version;
 
 };
+using NDeleteStorageObjectIdPtr = std::shared_ptr<NDeleteStorageObjectId>;
 
 /// Batch delete storage objects.
 struct NDeleteStorageObjectsRequest {
@@ -561,6 +600,7 @@ struct NDeleteStorageObjectsRequest {
   std::vector<NDeleteStorageObjectId> objectIds;
 
 };
+using NDeleteStorageObjectsRequestPtr = std::shared_ptr<NDeleteStorageObjectsRequest>;
 
 /// Represents an event to be passed through the server to registered event handlers.
 struct NEvent {
@@ -574,6 +614,7 @@ struct NEvent {
   std::map<std::string, std::string> properties;
 
 };
+using NEventPtr = std::shared_ptr<NEvent>;
 
 /// A friend of a user.
 struct NFriend {
@@ -587,6 +628,7 @@ struct NFriend {
   std::string metadata;
 
 };
+using NFriendPtr = std::shared_ptr<NFriend>;
 
 /// A collection of zero or more friends of the user.
 struct NFriendList {
@@ -596,6 +638,7 @@ struct NFriendList {
   std::vector<NFriend> friends;
 
 };
+using NFriendListPtr = std::shared_ptr<NFriendList>;
 
 /// A friend of a friend.
 struct NFriendsOfFriendsListFriendOfFriend {
@@ -605,6 +648,7 @@ struct NFriendsOfFriendsListFriendOfFriend {
   NUser user;
 
 };
+using NFriendsOfFriendsListFriendOfFriendPtr = std::shared_ptr<NFriendsOfFriendsListFriendOfFriend>;
 
 /// A List of friends of friends
 struct NFriendsOfFriendsList {
@@ -614,6 +658,7 @@ struct NFriendsOfFriendsList {
   std::vector<NFriendsOfFriendsListFriendOfFriend> friendsOfFriends;
 
 };
+using NFriendsOfFriendsListPtr = std::shared_ptr<NFriendsOfFriendsList>;
 
 /// Fetch a batch of zero or more users from the server.
 struct NGetUsersRequest {
@@ -625,6 +670,7 @@ struct NGetUsersRequest {
   std::vector<std::string> facebookIds;
 
 };
+using NGetUsersRequestPtr = std::shared_ptr<NGetUsersRequest>;
 
 /// Fetch a subscription by product id.
 struct NGetSubscriptionRequest {
@@ -632,6 +678,7 @@ struct NGetSubscriptionRequest {
   std::string productId;
 
 };
+using NGetSubscriptionRequestPtr = std::shared_ptr<NGetSubscriptionRequest>;
 
 /// A group in the server.
 struct NGroup {
@@ -661,6 +708,7 @@ struct NGroup {
   NTimestamp updateTime = 0;
 
 };
+using NGroupPtr = std::shared_ptr<NGroup>;
 
 /// One or more groups returned from a listing operation.
 struct NGroupList {
@@ -670,6 +718,7 @@ struct NGroupList {
   std::vector<NGroup> groups;
 
 };
+using NGroupListPtr = std::shared_ptr<NGroupList>;
 
 /// A single user-role pair.
 struct NGroupUserListGroupUser {
@@ -679,6 +728,7 @@ struct NGroupUserListGroupUser {
   std::optional<int32_t> state;
 
 };
+using NGroupUserListGroupUserPtr = std::shared_ptr<NGroupUserListGroupUser>;
 
 /// A list of users belonging to a group, along with their role.
 struct NGroupUserList {
@@ -688,6 +738,7 @@ struct NGroupUserList {
   std::vector<NGroupUserListGroupUser> groupUsers;
 
 };
+using NGroupUserListPtr = std::shared_ptr<NGroupUserList>;
 
 /// Import Facebook friends into the current user's account.
 struct NImportFacebookFriendsRequest {
@@ -697,6 +748,7 @@ struct NImportFacebookFriendsRequest {
   std::optional<bool> reset;
 
 };
+using NImportFacebookFriendsRequestPtr = std::shared_ptr<NImportFacebookFriendsRequest>;
 
 /// Import Facebook friends into the current user's account.
 struct NImportSteamFriendsRequest {
@@ -706,6 +758,7 @@ struct NImportSteamFriendsRequest {
   std::optional<bool> reset;
 
 };
+using NImportSteamFriendsRequestPtr = std::shared_ptr<NImportSteamFriendsRequest>;
 
 /// Immediately join an open group, or request to join a closed one.
 struct NJoinGroupRequest {
@@ -713,6 +766,7 @@ struct NJoinGroupRequest {
   std::string groupId;
 
 };
+using NJoinGroupRequestPtr = std::shared_ptr<NJoinGroupRequest>;
 
 /// The request to join a tournament.
 struct NJoinTournamentRequest {
@@ -720,6 +774,7 @@ struct NJoinTournamentRequest {
   std::string tournamentId;
 
 };
+using NJoinTournamentRequestPtr = std::shared_ptr<NJoinTournamentRequest>;
 
 /// Kick a set of users from a group.
 struct NKickGroupUsersRequest {
@@ -729,6 +784,7 @@ struct NKickGroupUsersRequest {
   std::vector<std::string> userIds;
 
 };
+using NKickGroupUsersRequestPtr = std::shared_ptr<NKickGroupUsersRequest>;
 
 /// A leaderboard on the server.
 struct NLeaderboard {
@@ -750,6 +806,7 @@ struct NLeaderboard {
   bool authoritative = false;
 
 };
+using NLeaderboardPtr = std::shared_ptr<NLeaderboard>;
 
 /// A list of leaderboards
 struct NLeaderboardList {
@@ -759,6 +816,7 @@ struct NLeaderboardList {
   std::vector<NLeaderboard> leaderboards;
 
 };
+using NLeaderboardListPtr = std::shared_ptr<NLeaderboardList>;
 
 /// Represents a complete leaderboard record with all scores and associated metadata.
 struct NLeaderboardRecord {
@@ -788,6 +846,7 @@ struct NLeaderboardRecord {
   int32_t maxNumScore = 0;
 
 };
+using NLeaderboardRecordPtr = std::shared_ptr<NLeaderboardRecord>;
 
 /// A set of leaderboard records, may be part of a leaderboard records page or a batch of individual records.
 struct NLeaderboardRecordList {
@@ -803,6 +862,7 @@ struct NLeaderboardRecordList {
   std::vector<NLeaderboardRecord> ownerRecords;
 
 };
+using NLeaderboardRecordListPtr = std::shared_ptr<NLeaderboardRecordList>;
 
 /// Leave a group.
 struct NLeaveGroupRequest {
@@ -810,6 +870,7 @@ struct NLeaveGroupRequest {
   std::string groupId;
 
 };
+using NLeaveGroupRequestPtr = std::shared_ptr<NLeaveGroupRequest>;
 
 /// Link Apple to the current user's account.
 struct NLinkAppleRequest {
@@ -819,6 +880,7 @@ struct NLinkAppleRequest {
   std::optional<bool> importEmail;
 
 };
+using NLinkAppleRequestPtr = std::shared_ptr<NLinkAppleRequest>;
 
 /// Link Facebook to the current user's account.
 struct NLinkFacebookRequest {
@@ -830,6 +892,7 @@ struct NLinkFacebookRequest {
   std::optional<bool> importEmail;
 
 };
+using NLinkFacebookRequestPtr = std::shared_ptr<NLinkFacebookRequest>;
 
 /// Link Google to the current user's account.
 struct NLinkGoogleRequest {
@@ -839,6 +902,7 @@ struct NLinkGoogleRequest {
   std::optional<bool> importEmail;
 
 };
+using NLinkGoogleRequestPtr = std::shared_ptr<NLinkGoogleRequest>;
 
 /// Link Steam to the current user's account.
 struct NLinkSteamRequest {
@@ -848,6 +912,7 @@ struct NLinkSteamRequest {
   std::optional<bool> sync;
 
 };
+using NLinkSteamRequestPtr = std::shared_ptr<NLinkSteamRequest>;
 
 /// List a channel's message history.
 struct NListChannelMessagesRequest {
@@ -861,6 +926,7 @@ struct NListChannelMessagesRequest {
   std::string cursor;
 
 };
+using NListChannelMessagesRequestPtr = std::shared_ptr<NListChannelMessagesRequest>;
 
 /// List friends for a user.
 struct NListFriendsRequest {
@@ -872,6 +938,7 @@ struct NListFriendsRequest {
   std::string cursor;
 
 };
+using NListFriendsRequestPtr = std::shared_ptr<NListFriendsRequest>;
 
 /// 
 struct NListFriendsOfFriendsRequest {
@@ -881,6 +948,7 @@ struct NListFriendsOfFriendsRequest {
   std::string cursor;
 
 };
+using NListFriendsOfFriendsRequestPtr = std::shared_ptr<NListFriendsOfFriendsRequest>;
 
 /// List groups based on given filters.
 struct NListGroupsRequest {
@@ -898,6 +966,7 @@ struct NListGroupsRequest {
   std::optional<bool> open;
 
 };
+using NListGroupsRequestPtr = std::shared_ptr<NListGroupsRequest>;
 
 /// List all users that are part of a group.
 struct NListGroupUsersRequest {
@@ -911,6 +980,7 @@ struct NListGroupUsersRequest {
   std::string cursor;
 
 };
+using NListGroupUsersRequestPtr = std::shared_ptr<NListGroupUsersRequest>;
 
 /// List leaerboard records from a given leaderboard around the owner.
 struct NListLeaderboardRecordsAroundOwnerRequest {
@@ -926,6 +996,7 @@ struct NListLeaderboardRecordsAroundOwnerRequest {
   std::string cursor;
 
 };
+using NListLeaderboardRecordsAroundOwnerRequestPtr = std::shared_ptr<NListLeaderboardRecordsAroundOwnerRequest>;
 
 /// List leaderboard records from a given leaderboard.
 struct NListLeaderboardRecordsRequest {
@@ -941,6 +1012,7 @@ struct NListLeaderboardRecordsRequest {
   std::vector<std::string> ownerIds;
 
 };
+using NListLeaderboardRecordsRequestPtr = std::shared_ptr<NListLeaderboardRecordsRequest>;
 
 /// List realtime matches.
 struct NListMatchesRequest {
@@ -958,6 +1030,7 @@ struct NListMatchesRequest {
   std::string query;
 
 };
+using NListMatchesRequestPtr = std::shared_ptr<NListMatchesRequest>;
 
 /// Get a list of unexpired notifications.
 struct NListNotificationsRequest {
@@ -967,6 +1040,7 @@ struct NListNotificationsRequest {
   std::string cacheableCursor;
 
 };
+using NListNotificationsRequestPtr = std::shared_ptr<NListNotificationsRequest>;
 
 /// List publicly readable storage objects in a given collection.
 struct NListStorageObjectsRequest {
@@ -980,6 +1054,7 @@ struct NListStorageObjectsRequest {
   std::string cursor;
 
 };
+using NListStorageObjectsRequestPtr = std::shared_ptr<NListStorageObjectsRequest>;
 
 /// List user subscriptions.
 struct NListSubscriptionsRequest {
@@ -989,6 +1064,7 @@ struct NListSubscriptionsRequest {
   std::string cursor;
 
 };
+using NListSubscriptionsRequestPtr = std::shared_ptr<NListSubscriptionsRequest>;
 
 /// List tournament records from a given tournament around the owner.
 struct NListTournamentRecordsAroundOwnerRequest {
@@ -1004,6 +1080,7 @@ struct NListTournamentRecordsAroundOwnerRequest {
   std::string cursor;
 
 };
+using NListTournamentRecordsAroundOwnerRequestPtr = std::shared_ptr<NListTournamentRecordsAroundOwnerRequest>;
 
 /// List tournament records from a given tournament.
 struct NListTournamentRecordsRequest {
@@ -1019,6 +1096,7 @@ struct NListTournamentRecordsRequest {
   std::vector<std::string> ownerIds;
 
 };
+using NListTournamentRecordsRequestPtr = std::shared_ptr<NListTournamentRecordsRequest>;
 
 /// List active/upcoming tournaments based on given filters.
 struct NListTournamentsRequest {
@@ -1036,6 +1114,7 @@ struct NListTournamentsRequest {
   std::string cursor;
 
 };
+using NListTournamentsRequestPtr = std::shared_ptr<NListTournamentsRequest>;
 
 /// List the groups a user is part of, and their relationship to each.
 struct NListUserGroupsRequest {
@@ -1049,6 +1128,7 @@ struct NListUserGroupsRequest {
   std::string cursor;
 
 };
+using NListUserGroupsRequestPtr = std::shared_ptr<NListUserGroupsRequest>;
 
 /// Represents a realtime match.
 struct NMatch {
@@ -1066,6 +1146,7 @@ struct NMatch {
   std::string handlerName;
 
 };
+using NMatchPtr = std::shared_ptr<NMatch>;
 
 /// A list of realtime matches.
 struct NMatchList {
@@ -1073,6 +1154,7 @@ struct NMatchList {
   std::vector<NMatch> matches;
 
 };
+using NMatchListPtr = std::shared_ptr<NMatchList>;
 
 /// Matchmaker ticket completion stats
 struct NMatchmakerCompletionStats {
@@ -1082,6 +1164,7 @@ struct NMatchmakerCompletionStats {
   NTimestamp completeTime = 0;
 
 };
+using NMatchmakerCompletionStatsPtr = std::shared_ptr<NMatchmakerCompletionStats>;
 
 /// Matchmaker stats
 struct NMatchmakerStats {
@@ -1093,6 +1176,7 @@ struct NMatchmakerStats {
   std::vector<NMatchmakerCompletionStats> completions;
 
 };
+using NMatchmakerStatsPtr = std::shared_ptr<NMatchmakerStats>;
 
 /// A notification in the server.
 struct NNotification {
@@ -1112,6 +1196,7 @@ struct NNotification {
   bool persistent = false;
 
 };
+using NNotificationPtr = std::shared_ptr<NNotification>;
 
 /// A collection of zero or more notifications.
 struct NNotificationList {
@@ -1121,6 +1206,7 @@ struct NNotificationList {
   std::vector<NNotification> notifications;
 
 };
+using NNotificationListPtr = std::shared_ptr<NNotificationList>;
 
 /// Promote a set of users in a group to the next role up.
 struct NPromoteGroupUsersRequest {
@@ -1130,6 +1216,7 @@ struct NPromoteGroupUsersRequest {
   std::vector<std::string> userIds;
 
 };
+using NPromoteGroupUsersRequestPtr = std::shared_ptr<NPromoteGroupUsersRequest>;
 
 /// Demote a set of users in a group to the next role down.
 struct NDemoteGroupUsersRequest {
@@ -1139,6 +1226,7 @@ struct NDemoteGroupUsersRequest {
   std::vector<std::string> userIds;
 
 };
+using NDemoteGroupUsersRequestPtr = std::shared_ptr<NDemoteGroupUsersRequest>;
 
 /// Storage objects to get.
 struct NReadStorageObjectId {
@@ -1150,6 +1238,7 @@ struct NReadStorageObjectId {
   std::string userId;
 
 };
+using NReadStorageObjectIdPtr = std::shared_ptr<NReadStorageObjectId>;
 
 /// Batch get storage objects.
 struct NReadStorageObjectsRequest {
@@ -1157,6 +1246,7 @@ struct NReadStorageObjectsRequest {
   std::vector<NReadStorageObjectId> objectIds;
 
 };
+using NReadStorageObjectsRequestPtr = std::shared_ptr<NReadStorageObjectsRequest>;
 
 /// Execute an Lua function on the server.
 struct NRpc {
@@ -1168,6 +1258,7 @@ struct NRpc {
   std::string httpKey;
 
 };
+using NRpcPtr = std::shared_ptr<NRpc>;
 
 /// An object within the storage engine.
 struct NStorageObject {
@@ -1191,6 +1282,7 @@ struct NStorageObject {
   NTimestamp updateTime = 0;
 
 };
+using NStorageObjectPtr = std::shared_ptr<NStorageObject>;
 
 /// A storage acknowledgement.
 struct NStorageObjectAck {
@@ -1208,6 +1300,7 @@ struct NStorageObjectAck {
   NTimestamp updateTime = 0;
 
 };
+using NStorageObjectAckPtr = std::shared_ptr<NStorageObjectAck>;
 
 /// Batch of acknowledgements for the storage object write.
 struct NStorageObjectAcks {
@@ -1215,6 +1308,7 @@ struct NStorageObjectAcks {
   std::vector<NStorageObjectAck> acks;
 
 };
+using NStorageObjectAcksPtr = std::shared_ptr<NStorageObjectAcks>;
 
 /// Batch of storage objects.
 struct NStorageObjects {
@@ -1222,6 +1316,7 @@ struct NStorageObjects {
   std::vector<NStorageObject> objects;
 
 };
+using NStorageObjectsPtr = std::shared_ptr<NStorageObjects>;
 
 /// List of storage objects.
 struct NStorageObjectList {
@@ -1231,6 +1326,7 @@ struct NStorageObjectList {
   std::vector<NStorageObject> objects;
 
 };
+using NStorageObjectListPtr = std::shared_ptr<NStorageObjectList>;
 
 /// A tournament on the server.
 struct NTournament {
@@ -1278,6 +1374,7 @@ struct NTournament {
   bool joinRequired = false;
 
 };
+using NTournamentPtr = std::shared_ptr<NTournament>;
 
 /// A list of tournaments.
 struct NTournamentList {
@@ -1287,6 +1384,7 @@ struct NTournamentList {
   std::vector<NTournament> tournaments;
 
 };
+using NTournamentListPtr = std::shared_ptr<NTournamentList>;
 
 /// A set of tournament records which may be part of a tournament records page or a batch of individual records.
 struct NTournamentRecordList {
@@ -1302,6 +1400,7 @@ struct NTournamentRecordList {
   std::vector<NLeaderboardRecord> ownerRecords;
 
 };
+using NTournamentRecordListPtr = std::shared_ptr<NTournamentRecordList>;
 
 /// Update a user's account details.
 struct NUpdateAccountRequest {
@@ -1319,6 +1418,7 @@ struct NUpdateAccountRequest {
   std::string timezone;
 
 };
+using NUpdateAccountRequestPtr = std::shared_ptr<NUpdateAccountRequest>;
 
 /// Update fields in a given group.
 struct NUpdateGroupRequest {
@@ -1336,6 +1436,7 @@ struct NUpdateGroupRequest {
   std::optional<bool> open;
 
 };
+using NUpdateGroupRequestPtr = std::shared_ptr<NUpdateGroupRequest>;
 
 /// A single group-role pair.
 struct NUserGroupListUserGroup {
@@ -1345,6 +1446,7 @@ struct NUserGroupListUserGroup {
   std::optional<int32_t> state;
 
 };
+using NUserGroupListUserGroupPtr = std::shared_ptr<NUserGroupListUserGroup>;
 
 /// A list of groups belonging to a user, along with the user's role in each group.
 struct NUserGroupList {
@@ -1354,6 +1456,7 @@ struct NUserGroupList {
   std::vector<NUserGroupListUserGroup> userGroups;
 
 };
+using NUserGroupListPtr = std::shared_ptr<NUserGroupList>;
 
 /// A collection of zero or more users.
 struct NUsers {
@@ -1361,6 +1464,7 @@ struct NUsers {
   std::vector<NUser> users;
 
 };
+using NUsersPtr = std::shared_ptr<NUsers>;
 
 /// Apple IAP Purchases validation request
 struct NValidatePurchaseAppleRequest {
@@ -1370,6 +1474,7 @@ struct NValidatePurchaseAppleRequest {
   std::optional<bool> persist;
 
 };
+using NValidatePurchaseAppleRequestPtr = std::shared_ptr<NValidatePurchaseAppleRequest>;
 
 /// Apple Subscription validation request
 struct NValidateSubscriptionAppleRequest {
@@ -1379,6 +1484,7 @@ struct NValidateSubscriptionAppleRequest {
   std::optional<bool> persist;
 
 };
+using NValidateSubscriptionAppleRequestPtr = std::shared_ptr<NValidateSubscriptionAppleRequest>;
 
 /// Google IAP Purchase validation request
 struct NValidatePurchaseGoogleRequest {
@@ -1388,6 +1494,7 @@ struct NValidatePurchaseGoogleRequest {
   std::optional<bool> persist;
 
 };
+using NValidatePurchaseGoogleRequestPtr = std::shared_ptr<NValidatePurchaseGoogleRequest>;
 
 /// Google Subscription validation request
 struct NValidateSubscriptionGoogleRequest {
@@ -1397,6 +1504,7 @@ struct NValidateSubscriptionGoogleRequest {
   std::optional<bool> persist;
 
 };
+using NValidateSubscriptionGoogleRequestPtr = std::shared_ptr<NValidateSubscriptionGoogleRequest>;
 
 /// Huawei IAP Purchase validation request
 struct NValidatePurchaseHuaweiRequest {
@@ -1408,6 +1516,7 @@ struct NValidatePurchaseHuaweiRequest {
   std::optional<bool> persist;
 
 };
+using NValidatePurchaseHuaweiRequestPtr = std::shared_ptr<NValidatePurchaseHuaweiRequest>;
 
 /// Facebook Instant IAP Purchase validation request
 struct NValidatePurchaseFacebookInstantRequest {
@@ -1417,6 +1526,7 @@ struct NValidatePurchaseFacebookInstantRequest {
   std::optional<bool> persist;
 
 };
+using NValidatePurchaseFacebookInstantRequestPtr = std::shared_ptr<NValidatePurchaseFacebookInstantRequest>;
 
 /// Samsung IAP Purchase validation request.
 struct NValidatePurchaseSamsungRequest {
@@ -1426,6 +1536,7 @@ struct NValidatePurchaseSamsungRequest {
   std::optional<bool> persist;
 
 };
+using NValidatePurchaseSamsungRequestPtr = std::shared_ptr<NValidatePurchaseSamsungRequest>;
 
 /// Validate a purchase with a runtime-registered IAP provider.
 struct NValidateIAPPurchaseRequest {
@@ -1437,6 +1548,7 @@ struct NValidateIAPPurchaseRequest {
   std::optional<bool> persist;
 
 };
+using NValidateIAPPurchaseRequestPtr = std::shared_ptr<NValidateIAPPurchaseRequest>;
 
 /// Validate a subscription with a runtime-registered IAP provider.
 struct NValidateIAPSubscriptionRequest {
@@ -1448,6 +1560,7 @@ struct NValidateIAPSubscriptionRequest {
   std::optional<bool> persist;
 
 };
+using NValidateIAPSubscriptionRequestPtr = std::shared_ptr<NValidateIAPSubscriptionRequest>;
 
 /// Validated Purchase stored by Nakama.
 struct NValidatedPurchase {
@@ -1477,6 +1590,7 @@ struct NValidatedPurchase {
   std::string provider;
 
 };
+using NValidatedPurchasePtr = std::shared_ptr<NValidatedPurchase>;
 
 /// Validate IAP response.
 struct NValidatePurchaseResponse {
@@ -1484,6 +1598,7 @@ struct NValidatePurchaseResponse {
   std::vector<NValidatedPurchase> validatedPurchases;
 
 };
+using NValidatePurchaseResponsePtr = std::shared_ptr<NValidatePurchaseResponse>;
 
 /// 
 struct NValidatedSubscription {
@@ -1517,6 +1632,7 @@ struct NValidatedSubscription {
   std::string provider;
 
 };
+using NValidatedSubscriptionPtr = std::shared_ptr<NValidatedSubscription>;
 
 /// Validate Subscription response.
 struct NValidateSubscriptionResponse {
@@ -1524,6 +1640,7 @@ struct NValidateSubscriptionResponse {
   NValidatedSubscription validatedSubscription;
 
 };
+using NValidateSubscriptionResponsePtr = std::shared_ptr<NValidateSubscriptionResponse>;
 
 /// Purchases validated by a runtime-registered IAP provider.
 struct NValidateIAPPurchaseResponse {
@@ -1531,6 +1648,7 @@ struct NValidateIAPPurchaseResponse {
   std::vector<NValidatedPurchase> purchase;
 
 };
+using NValidateIAPPurchaseResponsePtr = std::shared_ptr<NValidateIAPPurchaseResponse>;
 
 /// Subscription validated by a runtime-registered IAP provider.
 struct NValidateIAPSubscriptionResponse {
@@ -1538,6 +1656,7 @@ struct NValidateIAPSubscriptionResponse {
   std::vector<NValidatedSubscription> subscription;
 
 };
+using NValidateIAPSubscriptionResponsePtr = std::shared_ptr<NValidateIAPSubscriptionResponse>;
 
 /// A list of validated purchases stored by Nakama.
 struct NPurchaseList {
@@ -1549,6 +1668,7 @@ struct NPurchaseList {
   std::vector<NValidatedPurchase> validatedPurchases;
 
 };
+using NPurchaseListPtr = std::shared_ptr<NPurchaseList>;
 
 /// A list of validated subscriptions stored by Nakama.
 struct NSubscriptionList {
@@ -1560,6 +1680,7 @@ struct NSubscriptionList {
   std::vector<NValidatedSubscription> validatedSubscriptions;
 
 };
+using NSubscriptionListPtr = std::shared_ptr<NSubscriptionList>;
 
 /// Record values to write.
 struct NWriteLeaderboardRecordRequestLeaderboardRecordWrite {
@@ -1573,6 +1694,7 @@ struct NWriteLeaderboardRecordRequestLeaderboardRecordWrite {
   NOperator operator_ = static_cast<NOperator>(0);
 
 };
+using NWriteLeaderboardRecordRequestLeaderboardRecordWritePtr = std::shared_ptr<NWriteLeaderboardRecordRequestLeaderboardRecordWrite>;
 
 /// A request to submit a score to a leaderboard.
 struct NWriteLeaderboardRecordRequest {
@@ -1582,6 +1704,7 @@ struct NWriteLeaderboardRecordRequest {
   NWriteLeaderboardRecordRequestLeaderboardRecordWrite record;
 
 };
+using NWriteLeaderboardRecordRequestPtr = std::shared_ptr<NWriteLeaderboardRecordRequest>;
 
 /// The object to store.
 struct NWriteStorageObject {
@@ -1599,6 +1722,7 @@ struct NWriteStorageObject {
   std::optional<int32_t> permissionWrite;
 
 };
+using NWriteStorageObjectPtr = std::shared_ptr<NWriteStorageObject>;
 
 /// Write objects to the storage engine.
 struct NWriteStorageObjectsRequest {
@@ -1606,6 +1730,7 @@ struct NWriteStorageObjectsRequest {
   std::vector<NWriteStorageObject> objects;
 
 };
+using NWriteStorageObjectsRequestPtr = std::shared_ptr<NWriteStorageObjectsRequest>;
 
 /// Record values to write.
 struct NWriteTournamentRecordRequestTournamentRecordWrite {
@@ -1619,6 +1744,7 @@ struct NWriteTournamentRecordRequestTournamentRecordWrite {
   NOperator operator_ = static_cast<NOperator>(0);
 
 };
+using NWriteTournamentRecordRequestTournamentRecordWritePtr = std::shared_ptr<NWriteTournamentRecordRequestTournamentRecordWrite>;
 
 /// A request to submit a score to a tournament.
 struct NWriteTournamentRecordRequest {
@@ -1628,6 +1754,7 @@ struct NWriteTournamentRecordRequest {
   NWriteTournamentRecordRequestTournamentRecordWrite record;
 
 };
+using NWriteTournamentRecordRequestPtr = std::shared_ptr<NWriteTournamentRecordRequest>;
 
 /// A request to list parties.
 struct NListPartiesRequest {
@@ -1641,6 +1768,7 @@ struct NListPartiesRequest {
   std::string cursor;
 
 };
+using NListPartiesRequestPtr = std::shared_ptr<NListPartiesRequest>;
 
 /// Incoming information about a party.
 struct NParty {
@@ -1656,6 +1784,7 @@ struct NParty {
   std::string label;
 
 };
+using NPartyPtr = std::shared_ptr<NParty>;
 
 /// A list of realtime matches.
 struct NPartyList {
@@ -1665,6 +1794,7 @@ struct NPartyList {
   std::vector<NParty> parties;
 
 };
+using NPartyListPtr = std::shared_ptr<NPartyList>;
 
 
 NAKAMA_NAMESPACE_END

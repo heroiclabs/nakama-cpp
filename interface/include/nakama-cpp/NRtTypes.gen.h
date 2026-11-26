@@ -72,6 +72,7 @@ struct NRtUserPresence {
   std::string status;
 
 };
+using NRtUserPresencePtr = std::shared_ptr<NRtUserPresence>;
 
 /// A realtime chat channel.
 struct NRtChannel {
@@ -91,6 +92,7 @@ struct NRtChannel {
   std::vector<NRtUserPresence> presences;
 
 };
+using NRtChannelPtr = std::shared_ptr<NRtChannel>;
 
 /// Join operation for a realtime chat channel.
 struct NRtChannelJoin {
@@ -104,6 +106,7 @@ struct NRtChannelJoin {
   std::optional<bool> hidden;
 
 };
+using NRtChannelJoinPtr = std::shared_ptr<NRtChannelJoin>;
 
 /// Leave a realtime channel.
 struct NRtChannelLeave {
@@ -111,6 +114,7 @@ struct NRtChannelLeave {
   std::string channelId;
 
 };
+using NRtChannelLeavePtr = std::shared_ptr<NRtChannelLeave>;
 
 /// A receipt reply from a channel message send operation.
 struct NRtChannelMessageAck {
@@ -138,6 +142,7 @@ struct NRtChannelMessageAck {
   std::string userIdTwo;
 
 };
+using NRtChannelMessageAckPtr = std::shared_ptr<NRtChannelMessageAck>;
 
 /// Send a message to a realtime channel.
 struct NRtChannelMessageSend {
@@ -147,6 +152,7 @@ struct NRtChannelMessageSend {
   std::string content;
 
 };
+using NRtChannelMessageSendPtr = std::shared_ptr<NRtChannelMessageSend>;
 
 /// Update a message previously sent to a realtime channel.
 struct NRtChannelMessageUpdate {
@@ -158,6 +164,7 @@ struct NRtChannelMessageUpdate {
   std::string content;
 
 };
+using NRtChannelMessageUpdatePtr = std::shared_ptr<NRtChannelMessageUpdate>;
 
 /// Remove a message previously sent to a realtime channel.
 struct NRtChannelMessageRemove {
@@ -167,6 +174,7 @@ struct NRtChannelMessageRemove {
   std::string messageId;
 
 };
+using NRtChannelMessageRemovePtr = std::shared_ptr<NRtChannelMessageRemove>;
 
 /// A set of joins and leaves on a particular channel.
 struct NRtChannelPresenceEvent {
@@ -186,6 +194,7 @@ struct NRtChannelPresenceEvent {
   std::vector<NRtUserPresence> leaves;
 
 };
+using NRtChannelPresenceEventPtr = std::shared_ptr<NRtChannelPresenceEvent>;
 
 /// A logical error which may occur on the server.
 struct NRtError {
@@ -197,6 +206,7 @@ struct NRtError {
   std::map<std::string, std::string> context;
 
 };
+using NRtErrorPtr = std::shared_ptr<NRtError>;
 
 /// A realtime match.
 struct NRtMatch {
@@ -214,6 +224,7 @@ struct NRtMatch {
   std::vector<NRtUserPresence> presences;
 
 };
+using NRtMatchPtr = std::shared_ptr<NRtMatch>;
 
 /// Create a new realtime match.
 struct NRtMatchCreate {
@@ -221,6 +232,7 @@ struct NRtMatchCreate {
   std::string name;
 
 };
+using NRtMatchCreatePtr = std::shared_ptr<NRtMatchCreate>;
 
 /// Realtime match data received from the server.
 struct NRtMatchData {
@@ -236,6 +248,7 @@ struct NRtMatchData {
   bool reliable = false;
 
 };
+using NRtMatchDataPtr = std::shared_ptr<NRtMatchData>;
 
 /// Send realtime match data to the server.
 struct NRtMatchDataSend {
@@ -251,6 +264,7 @@ struct NRtMatchDataSend {
   std::vector<NRtUserPresence> presences;
 
 };
+using NRtMatchDataSendPtr = std::shared_ptr<NRtMatchDataSend>;
 
 /// Join an existing realtime match.
 struct NRtMatchJoin {
@@ -262,6 +276,7 @@ struct NRtMatchJoin {
   std::string token;
 
 };
+using NRtMatchJoinPtr = std::shared_ptr<NRtMatchJoin>;
 
 /// Leave a realtime match.
 struct NRtMatchLeave {
@@ -269,6 +284,7 @@ struct NRtMatchLeave {
   std::string matchId;
 
 };
+using NRtMatchLeavePtr = std::shared_ptr<NRtMatchLeave>;
 
 /// A set of joins and leaves on a particular realtime match.
 struct NRtMatchPresenceEvent {
@@ -280,6 +296,7 @@ struct NRtMatchPresenceEvent {
   std::vector<NRtUserPresence> leaves;
 
 };
+using NRtMatchPresenceEventPtr = std::shared_ptr<NRtMatchPresenceEvent>;
 
 /// Start a new matchmaking process.
 struct NRtMatchmakerAdd {
@@ -297,6 +314,7 @@ struct NRtMatchmakerAdd {
   std::map<std::string, double> numericProperties;
 
 };
+using NRtMatchmakerAddPtr = std::shared_ptr<NRtMatchmakerAdd>;
 
 /// 
 struct NRtMatchmakerMatchedMatchmakerUser {
@@ -310,6 +328,7 @@ struct NRtMatchmakerMatchedMatchmakerUser {
   std::map<std::string, double> numericProperties;
 
 };
+using NRtMatchmakerMatchedMatchmakerUserPtr = std::shared_ptr<NRtMatchmakerMatchedMatchmakerUser>;
 
 /// A successful matchmaking result.
 struct NRtMatchmakerMatched {
@@ -325,6 +344,7 @@ struct NRtMatchmakerMatched {
   std::string token;
 
 };
+using NRtMatchmakerMatchedPtr = std::shared_ptr<NRtMatchmakerMatched>;
 
 /// Cancel an existing ongoing matchmaking process.
 struct NRtMatchmakerRemove {
@@ -332,6 +352,7 @@ struct NRtMatchmakerRemove {
   std::string ticket;
 
 };
+using NRtMatchmakerRemovePtr = std::shared_ptr<NRtMatchmakerRemove>;
 
 /// A ticket representing a new matchmaking process.
 struct NRtMatchmakerTicket {
@@ -339,6 +360,7 @@ struct NRtMatchmakerTicket {
   std::string ticket;
 
 };
+using NRtMatchmakerTicketPtr = std::shared_ptr<NRtMatchmakerTicket>;
 
 /// A collection of zero or more notifications.
 struct NRtNotifications {
@@ -346,6 +368,7 @@ struct NRtNotifications {
   std::vector<NNotification> notifications;
 
 };
+using NRtNotificationsPtr = std::shared_ptr<NRtNotifications>;
 
 /// A snapshot of statuses for some set of users.
 struct NRtStatus {
@@ -353,6 +376,7 @@ struct NRtStatus {
   std::vector<NRtUserPresence> presences;
 
 };
+using NRtStatusPtr = std::shared_ptr<NRtStatus>;
 
 /// Start receiving status updates for some set of users.
 struct NRtStatusFollow {
@@ -362,6 +386,7 @@ struct NRtStatusFollow {
   std::vector<std::string> usernames;
 
 };
+using NRtStatusFollowPtr = std::shared_ptr<NRtStatusFollow>;
 
 /// A batch of status updates for a given user.
 struct NRtStatusPresenceEvent {
@@ -371,6 +396,7 @@ struct NRtStatusPresenceEvent {
   std::vector<NRtUserPresence> leaves;
 
 };
+using NRtStatusPresenceEventPtr = std::shared_ptr<NRtStatusPresenceEvent>;
 
 /// Stop receiving status updates for some set of users.
 struct NRtStatusUnfollow {
@@ -378,6 +404,7 @@ struct NRtStatusUnfollow {
   std::vector<std::string> userIds;
 
 };
+using NRtStatusUnfollowPtr = std::shared_ptr<NRtStatusUnfollow>;
 
 /// Set the user's own status.
 struct NRtStatusUpdate {
@@ -385,6 +412,7 @@ struct NRtStatusUpdate {
   std::string status;
 
 };
+using NRtStatusUpdatePtr = std::shared_ptr<NRtStatusUpdate>;
 
 /// Represents identifying information for a stream.
 struct NRtStream {
@@ -398,6 +426,7 @@ struct NRtStream {
   std::string label;
 
 };
+using NRtStreamPtr = std::shared_ptr<NRtStream>;
 
 /// A data message delivered over a stream.
 struct NRtStreamData {
@@ -411,6 +440,7 @@ struct NRtStreamData {
   bool reliable = false;
 
 };
+using NRtStreamDataPtr = std::shared_ptr<NRtStreamData>;
 
 /// A set of joins and leaves on a particular stream.
 struct NRtStreamPresenceEvent {
@@ -422,16 +452,19 @@ struct NRtStreamPresenceEvent {
   std::vector<NRtUserPresence> leaves;
 
 };
+using NRtStreamPresenceEventPtr = std::shared_ptr<NRtStreamPresenceEvent>;
 
 /// Application-level heartbeat and connection check.
 struct NRtPing {
 
 };
+using NRtPingPtr = std::shared_ptr<NRtPing>;
 
 /// Application-level heartbeat and connection check response.
 struct NRtPong {
 
 };
+using NRtPongPtr = std::shared_ptr<NRtPong>;
 
 /// Incoming information about a party.
 struct NRtParty {
@@ -453,6 +486,7 @@ struct NRtParty {
   std::vector<NRtUserPresence> presences;
 
 };
+using NRtPartyPtr = std::shared_ptr<NRtParty>;
 
 /// Create a party.
 struct NRtPartyCreate {
@@ -466,6 +500,7 @@ struct NRtPartyCreate {
   bool hidden = false;
 
 };
+using NRtPartyCreatePtr = std::shared_ptr<NRtPartyCreate>;
 
 /// Join a party, or request to join if the party is not open.
 struct NRtPartyJoin {
@@ -473,6 +508,7 @@ struct NRtPartyJoin {
   std::string partyId;
 
 };
+using NRtPartyJoinPtr = std::shared_ptr<NRtPartyJoin>;
 
 /// Leave a party.
 struct NRtPartyLeave {
@@ -480,6 +516,7 @@ struct NRtPartyLeave {
   std::string partyId;
 
 };
+using NRtPartyLeavePtr = std::shared_ptr<NRtPartyLeave>;
 
 /// Promote a new party leader.
 struct NRtPartyPromote {
@@ -489,6 +526,7 @@ struct NRtPartyPromote {
   NRtUserPresence presence;
 
 };
+using NRtPartyPromotePtr = std::shared_ptr<NRtPartyPromote>;
 
 /// Announcement of a new party leader.
 struct NRtPartyLeader {
@@ -498,6 +536,7 @@ struct NRtPartyLeader {
   NRtUserPresence presence;
 
 };
+using NRtPartyLeaderPtr = std::shared_ptr<NRtPartyLeader>;
 
 /// Accept a request to join.
 struct NRtPartyAccept {
@@ -507,6 +546,7 @@ struct NRtPartyAccept {
   NRtUserPresence presence;
 
 };
+using NRtPartyAcceptPtr = std::shared_ptr<NRtPartyAccept>;
 
 /// Kick a party member, or decline a request to join.
 struct NRtPartyRemove {
@@ -516,6 +556,7 @@ struct NRtPartyRemove {
   NRtUserPresence presence;
 
 };
+using NRtPartyRemovePtr = std::shared_ptr<NRtPartyRemove>;
 
 /// End a party, kicking all party members and closing it.
 struct NRtPartyClose {
@@ -523,6 +564,7 @@ struct NRtPartyClose {
   std::string partyId;
 
 };
+using NRtPartyClosePtr = std::shared_ptr<NRtPartyClose>;
 
 /// Request a list of pending join requests for a party.
 struct NRtPartyJoinRequestList {
@@ -530,6 +572,7 @@ struct NRtPartyJoinRequestList {
   std::string partyId;
 
 };
+using NRtPartyJoinRequestListPtr = std::shared_ptr<NRtPartyJoinRequestList>;
 
 /// Incoming notification for one or more new presences attempting to join the party.
 struct NRtPartyJoinRequest {
@@ -539,6 +582,7 @@ struct NRtPartyJoinRequest {
   std::vector<NRtUserPresence> presences;
 
 };
+using NRtPartyJoinRequestPtr = std::shared_ptr<NRtPartyJoinRequest>;
 
 /// Begin matchmaking as a party.
 struct NRtPartyMatchmakerAdd {
@@ -558,6 +602,7 @@ struct NRtPartyMatchmakerAdd {
   std::map<std::string, double> numericProperties;
 
 };
+using NRtPartyMatchmakerAddPtr = std::shared_ptr<NRtPartyMatchmakerAdd>;
 
 /// Cancel a party matchmaking process using a ticket.
 struct NRtPartyMatchmakerRemove {
@@ -567,6 +612,7 @@ struct NRtPartyMatchmakerRemove {
   std::string ticket;
 
 };
+using NRtPartyMatchmakerRemovePtr = std::shared_ptr<NRtPartyMatchmakerRemove>;
 
 /// A response from starting a new party matchmaking process.
 struct NRtPartyMatchmakerTicket {
@@ -576,6 +622,7 @@ struct NRtPartyMatchmakerTicket {
   std::string ticket;
 
 };
+using NRtPartyMatchmakerTicketPtr = std::shared_ptr<NRtPartyMatchmakerTicket>;
 
 /// Incoming party data delivered from the server.
 struct NRtPartyData {
@@ -589,6 +636,7 @@ struct NRtPartyData {
   NBytes data;
 
 };
+using NRtPartyDataPtr = std::shared_ptr<NRtPartyData>;
 
 /// Send data to a party.
 struct NRtPartyDataSend {
@@ -600,6 +648,7 @@ struct NRtPartyDataSend {
   NBytes data;
 
 };
+using NRtPartyDataSendPtr = std::shared_ptr<NRtPartyDataSend>;
 
 /// Presence update for a particular party.
 struct NRtPartyPresenceEvent {
@@ -611,6 +660,7 @@ struct NRtPartyPresenceEvent {
   std::vector<NRtUserPresence> leaves;
 
 };
+using NRtPartyPresenceEventPtr = std::shared_ptr<NRtPartyPresenceEvent>;
 
 /// Update a party label.
 struct NRtPartyUpdate {
@@ -624,6 +674,7 @@ struct NRtPartyUpdate {
   bool hidden = false;
 
 };
+using NRtPartyUpdatePtr = std::shared_ptr<NRtPartyUpdate>;
 
 
 NAKAMA_NAMESPACE_END

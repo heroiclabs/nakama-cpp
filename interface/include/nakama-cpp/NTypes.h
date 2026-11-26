@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <string>
 #include <map>
+#include <variant>
 
 #ifndef NAKAMA_NAMESPACE
     #define NAKAMA_NAMESPACE        Nakama
@@ -29,23 +30,7 @@
 
 NAKAMA_NAMESPACE_BEGIN
 
-    /// The group role status.
-    enum class NUserGroupState
-    {
-        SUPERADMIN       = 0,   ///< The user is a superadmin with full control of the group.
-        ADMIN            = 1,   ///< The user is an admin with additional privileges.
-        MEMBER           = 2,   ///< The user is a regular member.
-        JOIN_REQUEST     = 3    ///< The user has requested to join the group
-    };
 
-    /// The available channel types on the server.
-    enum class NChannelType
-    {
-        TYPE_UNSPECIFIED = 0,   ///< Default case. Assumed as ROOM type.
-        ROOM             = 1,   ///< A chat room which can be created dynamically with a name.
-        DIRECT_MESSAGE   = 2,   ///< A private chat between two users.
-        GROUP            = 3    ///< A chat within a group on the server.
-    };
 
     /// UNIX time in milliseconds.
     /// Use getUnixTimestampMs() to get current time.
@@ -60,5 +45,12 @@ NAKAMA_NAMESPACE_BEGIN
     /// Constant for defaut port.
     /// This is not valid port, actual port will be selected automatically.
     static const int32_t DEFAULT_PORT = -1;
+
+    struct NApiRequest {
+        std::string verb;
+        std::string url;
+        std::string body;
+    };
+    using NVariant = std::variant<std::string, bool, int32_t, double>;
 
 NAKAMA_NAMESPACE_END

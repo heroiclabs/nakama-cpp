@@ -95,6 +95,7 @@ struct SAuthenticateLogoutRequest {
   std::string refreshToken;
 
 };
+using SAuthenticateLogoutRequestPtr = std::shared_ptr<SAuthenticateLogoutRequest>;
 
 /// Authenticate against the server with a refresh token.
 struct SAuthenticateRefreshRequest {
@@ -102,6 +103,7 @@ struct SAuthenticateRefreshRequest {
   std::string refreshToken;
 
 };
+using SAuthenticateRefreshRequestPtr = std::shared_ptr<SAuthenticateRefreshRequest>;
 
 /// Authentication request
 struct SAuthenticateRequest {
@@ -115,6 +117,7 @@ struct SAuthenticateRequest {
   std::map<std::string, std::string> custom;
 
 };
+using SAuthenticateRequestPtr = std::shared_ptr<SAuthenticateRequest>;
 
 /// A single event. Usually, but not necessarily, part of a batch.
 struct SEvent {
@@ -138,6 +141,7 @@ struct SEvent {
   std::map<std::string, std::string> metadata;
 
 };
+using SEventPtr = std::shared_ptr<SEvent>;
 
 /// Publish an event to the server
 struct SEventRequest {
@@ -145,6 +149,7 @@ struct SEventRequest {
   std::vector<SEvent> events;
 
 };
+using SEventRequestPtr = std::shared_ptr<SEventRequest>;
 
 /// An experiment that this user is partaking.
 struct SExperiment {
@@ -162,6 +167,7 @@ struct SExperiment {
   std::vector<std::string> flagNames;
 
 };
+using SExperimentPtr = std::shared_ptr<SExperiment>;
 
 /// All experiments that this identity is involved with.
 struct SExperimentList {
@@ -169,6 +175,7 @@ struct SExperimentList {
   std::vector<SExperiment> experiments;
 
 };
+using SExperimentListPtr = std::shared_ptr<SExperimentList>;
 
 /// 
 struct SFlagValueChangeReason {
@@ -180,6 +187,7 @@ struct SFlagValueChangeReason {
   std::string variantName;
 
 };
+using SFlagValueChangeReasonPtr = std::shared_ptr<SFlagValueChangeReason>;
 
 /// Feature flag available to the identity.
 struct SFlag {
@@ -195,6 +203,7 @@ struct SFlag {
   std::vector<std::string> labels;
 
 };
+using SFlagPtr = std::shared_ptr<SFlag>;
 
 /// All flags available to the identity
 struct SFlagList {
@@ -202,6 +211,7 @@ struct SFlagList {
   std::vector<SFlag> flags;
 
 };
+using SFlagListPtr = std::shared_ptr<SFlagList>;
 
 /// The details of a flag value override.
 struct SFlagOverrideValue {
@@ -217,6 +227,7 @@ struct SFlagOverrideValue {
   int64_t createTimeSec = 0;
 
 };
+using SFlagOverrideValuePtr = std::shared_ptr<SFlagOverrideValue>;
 
 /// Feature flag available to the identity.
 struct SFlagOverride {
@@ -228,6 +239,7 @@ struct SFlagOverride {
   std::vector<std::string> labels;
 
 };
+using SFlagOverridePtr = std::shared_ptr<SFlagOverride>;
 
 /// All flags available to the identity and their value overrides
 struct SFlagOverrideList {
@@ -235,6 +247,7 @@ struct SFlagOverrideList {
   std::vector<SFlagOverride> flags;
 
 };
+using SFlagOverrideListPtr = std::shared_ptr<SFlagOverrideList>;
 
 /// Request to get all experiments data.
 struct SGetExperimentsRequest {
@@ -244,6 +257,7 @@ struct SGetExperimentsRequest {
   std::vector<std::string> labels;
 
 };
+using SGetExperimentsRequestPtr = std::shared_ptr<SGetExperimentsRequest>;
 
 /// Request to get all flags data.
 struct SGetFlagsRequest {
@@ -253,6 +267,7 @@ struct SGetFlagsRequest {
   std::vector<std::string> labels;
 
 };
+using SGetFlagsRequestPtr = std::shared_ptr<SGetFlagsRequest>;
 
 /// Request to get all live events.
 struct SGetLiveEventsRequest {
@@ -270,6 +285,7 @@ struct SGetLiveEventsRequest {
   std::vector<std::string> labels;
 
 };
+using SGetLiveEventsRequestPtr = std::shared_ptr<SGetLiveEventsRequest>;
 
 /// Request to join a 'explicit join' live event.
 struct SJoinLiveEventRequest {
@@ -277,6 +293,7 @@ struct SJoinLiveEventRequest {
   std::string id;
 
 };
+using SJoinLiveEventRequestPtr = std::shared_ptr<SJoinLiveEventRequest>;
 
 /// Enrich/replace the current session with a new ID.
 struct SIdentifyRequest {
@@ -288,6 +305,7 @@ struct SIdentifyRequest {
   std::map<std::string, std::string> custom;
 
 };
+using SIdentifyRequestPtr = std::shared_ptr<SIdentifyRequest>;
 
 /// A single live event.
 struct SLiveEvent {
@@ -321,6 +339,7 @@ struct SLiveEvent {
   std::vector<std::string> flagNames;
 
 };
+using SLiveEventPtr = std::shared_ptr<SLiveEvent>;
 
 /// List of Live events.
 struct SLiveEventList {
@@ -330,6 +349,7 @@ struct SLiveEventList {
   std::vector<SLiveEvent> explicitJoinLiveEvents;
 
 };
+using SLiveEventListPtr = std::shared_ptr<SLiveEventList>;
 
 /// Properties associated with an identity.
 struct SProperties {
@@ -341,6 +361,7 @@ struct SProperties {
   std::map<std::string, std::string> custom;
 
 };
+using SPropertiesPtr = std::shared_ptr<SProperties>;
 
 /// Update Properties associated with this identity.
 struct SUpdatePropertiesRequest {
@@ -352,6 +373,7 @@ struct SUpdatePropertiesRequest {
   std::map<std::string, std::string> custom;
 
 };
+using SUpdatePropertiesRequestPtr = std::shared_ptr<SUpdatePropertiesRequest>;
 
 /// 
 struct SGetMessageListRequest {
@@ -365,6 +387,7 @@ struct SGetMessageListRequest {
   std::vector<std::string> messageIds;
 
 };
+using SGetMessageListRequestPtr = std::shared_ptr<SGetMessageListRequest>;
 
 /// A scheduled message.
 struct SMessage {
@@ -392,6 +415,7 @@ struct SMessage {
   std::map<std::string, std::string> metadata;
 
 };
+using SMessagePtr = std::shared_ptr<SMessage>;
 
 /// A response containing all the messages for an identity.
 struct SGetMessageListResponse {
@@ -405,6 +429,7 @@ struct SGetMessageListResponse {
   std::vector<SMessage> messages;
 
 };
+using SGetMessageListResponsePtr = std::shared_ptr<SGetMessageListResponse>;
 
 /// The request to update the status of a message.
 struct SUpdateMessageRequest {
@@ -416,6 +441,7 @@ struct SUpdateMessageRequest {
   int64_t consumeTime = 0;
 
 };
+using SUpdateMessageRequestPtr = std::shared_ptr<SUpdateMessageRequest>;
 
 /// The request to delete a scheduled message.
 struct SDeleteMessageRequest {
@@ -423,6 +449,7 @@ struct SDeleteMessageRequest {
   std::string id;
 
 };
+using SDeleteMessageRequestPtr = std::shared_ptr<SDeleteMessageRequest>;
 
 
 SATORI_NAMESPACE_END
