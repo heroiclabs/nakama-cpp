@@ -64,7 +64,7 @@ void test_updateAccountAllFields() {
         .get();
     NAccount account = test.client->getAccountAsync(session).get();
     bool ok = account.user.displayName == "TestDisplay" && account.user.avatarUrl == "http://example.com/avatar.png" &&
-              account.user.lang == "en" && account.user.location == "US" && account.user.timeZone == "UTC";
+              account.user.langTag == "en" && account.user.location == "US" && account.user.timezone == "UTC";
     test.stopTest(ok);
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));
@@ -80,7 +80,7 @@ void test_getAccountDetails() {
     auto session = test.client->authenticateCustomAsync(TestGuid::newGuid(), "", true).get();
     test.addSession(session);
     NAccount account = test.client->getAccountAsync(session).get();
-    test.stopTest(!account.user.id.empty() && account.user.createdAt > 0);
+    test.stopTest(!account.user.id.empty() && account.user.createTime > 0);
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));
     test.stopTest(false);
