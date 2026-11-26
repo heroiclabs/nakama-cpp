@@ -21,6 +21,10 @@
 
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
+
+#include <rapidjson/document.h>
 
 NAKAMA_NAMESPACE_BEGIN
 
@@ -71,3 +75,9 @@ bool isStringStartsWith(const std::string& str, const std::string& prefix);
 std::optional<URLParts> ParseURL(const std::string& url);
 
 NAKAMA_NAMESPACE_END
+
+uint64_t parseIso8601(const std::string& str);
+std::string timestampToIso8601(uint64_t ts);
+std::string buildQueryString(const std::vector<std::pair<std::string, std::string>>& args);
+std::string jsonValueToString(const rapidjson::Value& val);
+void replaceInUrl(std::string& url, const std::string& key, const std::string& value);
