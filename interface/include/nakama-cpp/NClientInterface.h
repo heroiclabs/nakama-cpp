@@ -26,24 +26,7 @@
 #include <nakama-cpp/NExport.h>
 #include <nakama-cpp/NSessionInterface.h>
 #include <nakama-cpp/NTypes.h>
-#include <nakama-cpp/data/NAccount.h>
-#include <nakama-cpp/data/NChannelMessageList.h>
-#include <nakama-cpp/data/NFriendList.h>
-#include <nakama-cpp/data/NGroup.h>
-#include <nakama-cpp/data/NGroupList.h>
-#include <nakama-cpp/data/NGroupUserList.h>
-#include <nakama-cpp/data/NLeaderboardRecordList.h>
-#include <nakama-cpp/data/NMatchList.h>
-#include <nakama-cpp/data/NNotificationList.h>
-#include <nakama-cpp/data/NRpc.h>
-#include <nakama-cpp/data/NStorageObjectAck.h>
-#include <nakama-cpp/data/NStorageObjectId.h>
-#include <nakama-cpp/data/NStorageObjectList.h>
-#include <nakama-cpp/data/NStorageObjectWrite.h>
-#include <nakama-cpp/data/NTournamentList.h>
-#include <nakama-cpp/data/NTournamentRecordList.h>
-#include <nakama-cpp/data/NUserGroupList.h>
-#include <nakama-cpp/data/NUsers.h>
+#include <nakama-cpp/NTypes.gen.h>
 #include <nakama-cpp/realtime/NRtClientInterface.h>
 
 NAKAMA_NAMESPACE_BEGIN
@@ -617,7 +600,7 @@ public:
   virtual void listFriends(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NFriend::State>& state,
+      const std::optional<NFriendState>& state,
       const std::string& cursor = "",
       std::function<void(NFriendListPtr)> successCallback = nullptr,
       ErrorCallback errorCallback = nullptr) = 0;
@@ -683,7 +666,7 @@ public:
       NSessionPtr session,
       const std::string& groupId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NGroupUserListGroupUserState>& state,
       const std::string& cursor = "",
       std::function<void(NGroupUserListPtr)> successCallback = nullptr,
       ErrorCallback errorCallback = nullptr) = 0;
@@ -767,7 +750,7 @@ public:
   virtual void listUserGroups(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor = "",
       std::function<void(NUserGroupListPtr)> successCallback = nullptr,
       ErrorCallback errorCallback = nullptr) = 0;
@@ -785,7 +768,7 @@ public:
       NSessionPtr session,
       const std::string& userId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor = "",
       std::function<void(NUserGroupListPtr)> successCallback = nullptr,
       ErrorCallback errorCallback = nullptr) = 0;
@@ -1099,7 +1082,7 @@ public:
    */
   virtual void writeStorageObjects(
       NSessionPtr session,
-      const std::vector<NStorageObjectWrite>& objects,
+      const std::vector<NWriteStorageObject>& objects,
       std::function<void(const NStorageObjectAcks&)> successCallback = nullptr,
       ErrorCallback errorCallback = nullptr) = 0;
 
@@ -1563,7 +1546,7 @@ public:
   virtual std::future<NFriendListPtr> listFriendsAsync(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NFriend::State>& state,
+      const std::optional<NFriendState>& state,
       const std::string& cursor = "") = 0;
 
   /**
@@ -1617,7 +1600,7 @@ public:
       NSessionPtr session,
       const std::string& groupId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NGroupUserListGroupUserState>& state,
       const std::string& cursor = "") = 0;
 
   /**
@@ -1671,7 +1654,7 @@ public:
   virtual std::future<NUserGroupListPtr> listUserGroupsAsync(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor = "") = 0;
 
   /**
@@ -1687,7 +1670,7 @@ public:
       NSessionPtr session,
       const std::string& userId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor = "") = 0;
 
   /**
@@ -1953,7 +1936,7 @@ public:
    * @param objects The objects to write.
    */
   virtual std::future<NStorageObjectAcks>
-  writeStorageObjectsAsync(NSessionPtr session, const std::vector<NStorageObjectWrite>& objects) = 0;
+  writeStorageObjectsAsync(NSessionPtr session, const std::vector<NWriteStorageObject>& objects) = 0;
 
   /**
    * Read one or more objects from the storage engine.

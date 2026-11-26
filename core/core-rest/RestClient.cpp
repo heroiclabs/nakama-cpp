@@ -15,7 +15,8 @@
  */
 
 #include "RestClient.h"
-#include "DataHelper.h"
+#include "NTypes.proto.gen.h"
+#include "NRtTypes.proto.gen.h"
 #include "DefaultSession.h"
 #include <rapidjson/document.h>
 #include "StrUtil.h"
@@ -1182,7 +1183,7 @@ void RestClient::getAccount(
     if (successCallback) {
       ctx->successCallback = [accoutData, successCallback]() {
         NAccount account;
-        assign(account, *accoutData);
+        fromProto(*accoutData, account);
         successCallback(account);
       };
     }
@@ -1273,7 +1274,7 @@ void RestClient::getUsers(
     if (successCallback) {
       ctx->successCallback = [usersData, successCallback]() {
         NUsers users;
-        assign(users, *usersData);
+        fromProto(*usersData, users);
         successCallback(users);
       };
     }
@@ -1395,7 +1396,7 @@ void RestClient::blockFriends(
 void RestClient::listFriends(
     NSessionPtr session,
     const std::optional<int32_t>& limit,
-    const std::optional<NFriend::State>& state,
+    const std::optional<NFriendState>& state,
     const std::string& cursor,
     std::function<void(NFriendListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1409,7 +1410,7 @@ void RestClient::listFriends(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NFriendListPtr friends(new NFriendList());
-        assign(*friends, *data);
+        fromProto(*data, *friends);
         successCallback(friends);
       };
     }
@@ -1450,7 +1451,7 @@ void RestClient::createGroup(
     if (successCallback) {
       ctx->successCallback = [groupData, successCallback]() {
         NGroup group;
-        assign(group, *groupData);
+        fromProto(*groupData, group);
         successCallback(group);
       };
     }
@@ -1526,7 +1527,7 @@ void RestClient::listGroupUsers(
     NSessionPtr session,
     const std::string& groupId,
     const std::optional<int32_t>& limit,
-    const std::optional<NUserGroupState>& state,
+    const std::optional<NGroupUserListGroupUserState>& state,
     const std::string& cursor,
     std::function<void(NGroupUserListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1540,7 +1541,7 @@ void RestClient::listGroupUsers(
     if (successCallback) {
       ctx->successCallback = [groupData, successCallback]() {
         NGroupUserListPtr users(new NGroupUserList());
-        assign(*users, *groupData);
+        fromProto(*groupData, *users);
         successCallback(users);
       };
     }
@@ -1670,7 +1671,7 @@ void RestClient::listGroups(
     if (successCallback) {
       ctx->successCallback = [groupData, successCallback]() {
         NGroupListPtr groups(new NGroupList());
-        assign(*groups, *groupData);
+        fromProto(*groupData, *groups);
         successCallback(groups);
       };
     }
@@ -1694,7 +1695,7 @@ void RestClient::listGroups(
 void RestClient::listUserGroups(
     NSessionPtr session,
     const std::optional<int32_t>& limit,
-    const std::optional<NUserGroupState>& state,
+    const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1715,7 +1716,7 @@ void RestClient::listUserGroups(
     NSessionPtr session,
     const std::string& userId,
     const std::optional<int32_t>& limit,
-    const std::optional<NUserGroupState>& state,
+    const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1729,7 +1730,7 @@ void RestClient::listUserGroups(
     if (successCallback) {
       ctx->successCallback = [groupData, successCallback]() {
         NUserGroupListPtr groups(new NUserGroupList());
-        assign(*groups, *groupData);
+        fromProto(*groupData, *groups);
         successCallback(groups);
       };
     }
@@ -1864,7 +1865,7 @@ void RestClient::listLeaderboardRecords(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NLeaderboardRecordListPtr list(new NLeaderboardRecordList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -1904,7 +1905,7 @@ void RestClient::listLeaderboardRecordsAroundOwner(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NLeaderboardRecordListPtr list(new NLeaderboardRecordList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -1942,7 +1943,7 @@ void RestClient::writeLeaderboardRecord(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NLeaderboardRecord record;
-        assign(record, *data);
+        fromProto(*data, record);
         successCallback(record);
       };
     }
@@ -1983,7 +1984,7 @@ void RestClient::writeTournamentRecord(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NLeaderboardRecord record;
-        assign(record, *data);
+        fromProto(*data, record);
         successCallback(record);
       };
     }
@@ -2046,7 +2047,7 @@ void RestClient::listMatches(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NMatchListPtr match_list(new NMatchList());
-        assign(*match_list, *data);
+        fromProto(*data, *match_list);
         successCallback(match_list);
       };
     }
@@ -2089,7 +2090,7 @@ void RestClient::listNotifications(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NNotificationListPtr list(new NNotificationList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -2154,7 +2155,7 @@ void RestClient::listChannelMessages(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NChannelMessageListPtr list(new NChannelMessageList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -2195,7 +2196,7 @@ void RestClient::listTournaments(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NTournamentListPtr list(new NTournamentList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -2240,7 +2241,7 @@ void RestClient::listTournamentRecords(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NTournamentRecordListPtr list(new NTournamentRecordList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -2280,7 +2281,7 @@ void RestClient::listTournamentRecordsAroundOwner(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NTournamentRecordListPtr list(new NTournamentRecordList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -2337,7 +2338,7 @@ void RestClient::listStorageObjects(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NStorageObjectListPtr list(new NStorageObjectList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -2374,7 +2375,7 @@ void RestClient::listUsersStorageObjects(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NStorageObjectListPtr list(new NStorageObjectList());
-        assign(*list, *data);
+        fromProto(*data, *list);
         successCallback(list);
       };
     }
@@ -2396,7 +2397,7 @@ void RestClient::listUsersStorageObjects(
 
 void RestClient::writeStorageObjects(
     NSessionPtr session,
-    const std::vector<NStorageObjectWrite>& objects,
+    const std::vector<NWriteStorageObject>& objects,
     std::function<void(const NStorageObjectAcks&)> successCallback,
     ErrorCallback errorCallback) {
   try {
@@ -2409,7 +2410,7 @@ void RestClient::writeStorageObjects(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NStorageObjectAcks acks;
-        assign(acks, data->acks());
+        fromProto(*data, acks);
         successCallback(acks);
       };
     }
@@ -2463,7 +2464,7 @@ void RestClient::readStorageObjects(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NStorageObjects objects;
-        assign(objects, data->objects());
+        fromProto(*data, objects);
         successCallback(objects);
       };
     }
@@ -2551,7 +2552,7 @@ void RestClient::rpc(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NRpc rpc;
-        assign(rpc, *data);
+        fromProto(*data, rpc);
         successCallback(rpc);
       };
     }
@@ -2578,7 +2579,7 @@ void RestClient::rpc(
     if (successCallback) {
       ctx->successCallback = [data, successCallback]() {
         NRpc rpc;
-        assign(rpc, *data);
+        fromProto(*data, rpc);
         successCallback(rpc);
       };
     }

@@ -19,7 +19,6 @@
 #include <rapidjson/document.h>
 #include <string>
 
-#include "DataHelper.h"
 #include "SatoriRestClient.h"
 #include "StrUtil.h"
 #include "nakama-cpp/NakamaVersion.h"

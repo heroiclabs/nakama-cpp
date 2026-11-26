@@ -290,7 +290,7 @@ public:
   void listFriends(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NFriend::State>& state,
+      const std::optional<NFriendState>& state,
       const std::string& cursor,
       std::function<void(NFriendListPtr)> successCallback,
       ErrorCallback errorCallback) override;
@@ -323,7 +323,7 @@ public:
       NSessionPtr session,
       const std::string& groupId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NGroupUserListGroupUserState>& state,
       const std::string& cursor,
       std::function<void(NGroupUserListPtr)> successCallback,
       ErrorCallback errorCallback) override;
@@ -365,7 +365,7 @@ public:
   void listUserGroups(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor,
       std::function<void(NUserGroupListPtr)> successCallback,
       ErrorCallback errorCallback) override;
@@ -374,7 +374,7 @@ public:
       NSessionPtr session,
       const std::string& userId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor,
       std::function<void(NUserGroupListPtr)> successCallback,
       ErrorCallback errorCallback) override;
@@ -531,7 +531,7 @@ public:
 
   void writeStorageObjects(
       NSessionPtr session,
-      const std::vector<NStorageObjectWrite>& objects,
+      const std::vector<NWriteStorageObject>& objects,
       std::function<void(const NStorageObjectAcks&)> successCallback,
       ErrorCallback errorCallback) override;
 

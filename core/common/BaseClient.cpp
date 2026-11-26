@@ -473,7 +473,7 @@ std::future<void> BaseClient::blockFriendsAsync(
 std::future<NFriendListPtr> BaseClient::listFriendsAsync(
     NSessionPtr session,
     const std::optional<int32_t>& limit,
-    const std::optional<NFriend::State>& state,
+    const std::optional<NFriendState>& state,
     const std::string& cursor) {
   auto promise = std::make_shared<std::promise<NFriendListPtr>>();
 
@@ -527,7 +527,7 @@ std::future<NGroupUserListPtr> BaseClient::listGroupUsersAsync(
     NSessionPtr session,
     const std::string& groupId,
     const std::optional<int32_t>& limit,
-    const std::optional<NUserGroupState>& state,
+    const std::optional<NGroupUserListGroupUserState>& state,
     const std::string& cursor) {
   auto promise = std::make_shared<std::promise<NGroupUserListPtr>>();
 
@@ -594,7 +594,7 @@ BaseClient::listGroupsAsync(NSessionPtr session, const std::string& name, int32_
 std::future<NUserGroupListPtr> BaseClient::listUserGroupsAsync(
     NSessionPtr session,
     const std::optional<int32_t>& limit,
-    const std::optional<NUserGroupState>& state,
+    const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor) {
   auto promise = std::make_shared<std::promise<NUserGroupListPtr>>();
 
@@ -609,7 +609,7 @@ std::future<NUserGroupListPtr> BaseClient::listUserGroupsAsync(
     NSessionPtr session,
     const std::string& userId,
     const std::optional<int32_t>& limit,
-    const std::optional<NUserGroupState>& state,
+    const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor) {
   auto promise = std::make_shared<std::promise<NUserGroupListPtr>>();
 
@@ -884,7 +884,7 @@ std::future<NStorageObjectListPtr> BaseClient::listUsersStorageObjectsAsync(
 }
 
 std::future<NStorageObjectAcks>
-BaseClient::writeStorageObjectsAsync(NSessionPtr session, const std::vector<NStorageObjectWrite>& objects) {
+BaseClient::writeStorageObjectsAsync(NSessionPtr session, const std::vector<NWriteStorageObject>& objects) {
   auto promise = std::make_shared<std::promise<NStorageObjectAcks>>();
 
   writeStorageObjects(

@@ -183,7 +183,7 @@ public:
   std::future<NFriendListPtr> listFriendsAsync(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NFriend::State>& state,
+      const std::optional<NFriendState>& state,
       const std::string& cursor) override;
   ;
 
@@ -206,7 +206,7 @@ public:
       NSessionPtr session,
       const std::string& groupId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NGroupUserListGroupUserState>& state,
       const std::string& cursor) override;
 
   std::future<void>
@@ -225,14 +225,14 @@ public:
   std::future<NUserGroupListPtr> listUserGroupsAsync(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor) override;
 
   std::future<NUserGroupListPtr> listUserGroupsAsync(
       NSessionPtr session,
       const std::string& userId,
       const std::optional<int32_t>& limit,
-      const std::optional<NUserGroupState>& state,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor) override;
 
   std::future<void>
@@ -341,7 +341,7 @@ public:
       const std::optional<std::string>& cursor) override;
 
   std::future<NStorageObjectAcks>
-  writeStorageObjectsAsync(NSessionPtr session, const std::vector<NStorageObjectWrite>& objects) override;
+  writeStorageObjectsAsync(NSessionPtr session, const std::vector<NWriteStorageObject>& objects) override;
 
   std::future<NStorageObjects>
   readStorageObjectsAsync(NSessionPtr session, const std::vector<NReadStorageObjectId>& objectIds) override;
