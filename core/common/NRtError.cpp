@@ -18,32 +18,24 @@
 
 namespace Nakama {
 
-const char* toString(RtErrorCode code) {
+const char* toString(NRtErrorCode code) {
   switch (code) {
-    case Nakama::RtErrorCode::CONNECT_ERROR:
-      return "CONNECT_ERROR";
-    case Nakama::RtErrorCode::TRANSPORT_ERROR:
-      return "TRANSPORT_ERROR";
-    case Nakama::RtErrorCode::DISCONNECTED:
-      return "DISCONNECTED";
-    case Nakama::RtErrorCode::RUNTIME_EXCEPTION:
+    case NRtErrorCode::RUNTIME_EXCEPTION:
       return "RUNTIME_EXCEPTION";
-    case Nakama::RtErrorCode::UNRECOGNIZED_PAYLOAD:
+    case NRtErrorCode::UNRECOGNIZED_PAYLOAD:
       return "UNRECOGNIZED_PAYLOAD";
-    case Nakama::RtErrorCode::MISSING_PAYLOAD:
+    case NRtErrorCode::MISSING_PAYLOAD:
       return "MISSING_PAYLOAD";
-    case Nakama::RtErrorCode::BAD_INPUT:
+    case NRtErrorCode::BAD_INPUT:
       return "BAD_INPUT";
-    case Nakama::RtErrorCode::MATCH_NOT_FOUND:
+    case NRtErrorCode::MATCH_NOT_FOUND:
       return "MATCH_NOT_FOUND";
-    case Nakama::RtErrorCode::MATCH_JOIN_REJECTED:
+    case NRtErrorCode::MATCH_JOIN_REJECTED:
       return "MATCH_JOIN_REJECTED";
-    case Nakama::RtErrorCode::RUNTIME_FUNCTION_NOT_FOUND:
+    case NRtErrorCode::RUNTIME_FUNCTION_NOT_FOUND:
       return "RUNTIME_FUNCTION_NOT_FOUND";
-    case Nakama::RtErrorCode::RUNTIME_FUNCTION_EXCEPTION:
+    case NRtErrorCode::RUNTIME_FUNCTION_EXCEPTION:
       return "RUNTIME_FUNCTION_EXCEPTION";
-    default:
-      break;
   }
 
   return "Unknown";
@@ -52,7 +44,7 @@ const char* toString(RtErrorCode code) {
 std::string toString(const NRtError& error) {
   std::string str;
 
-  str.append("NRtError: ").append(toString(error.code));
+  str.append("NRtError: ").append(toString(static_cast<NRtErrorCode>(error.code)));
 
   if (!error.message.empty()) {
     str.append("\n").append(error.message);
@@ -61,11 +53,12 @@ std::string toString(const NRtError& error) {
   if (!error.context.empty()) {
     str.append("\nContext:");
 
-    for (auto it : error.context) {
+    for (const auto& it : error.context) {
       str.append("\n").append(it.first).append("=").append(it.second);
     }
   }
 
   return str;
 }
+
 } // namespace Nakama

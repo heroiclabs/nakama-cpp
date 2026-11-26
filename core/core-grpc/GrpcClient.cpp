@@ -15,7 +15,8 @@
  */
 
 #include "GrpcClient.h"
-#include "DataHelper.h"
+#include "NTypes.proto.gen.h"
+#include "NRtTypes.proto.gen.h"
 #include "DefaultSession.h"
 #include "StrUtil.h"
 #include "grpcpp/create_channel.h"
@@ -983,7 +984,7 @@ void GrpcClient::getAccount(
   if (successCallback) {
     ctx->successCallback = [accoutData, successCallback]() {
       NAccount account;
-      assign(account, *accoutData);
+      fromProto(*accoutData, account);
       successCallback(account);
     };
   }
@@ -1048,7 +1049,7 @@ void GrpcClient::getUsers(
   if (successCallback) {
     ctx->successCallback = [usersData, successCallback]() {
       NUsers users;
-      assign(users, *usersData);
+      fromProto(*usersData, *users);
       successCallback(users);
     };
   }
@@ -1163,7 +1164,7 @@ void GrpcClient::blockFriends(
 void GrpcClient::listFriends(
     NSessionPtr session,
     const opt::optional<int32_t>& limit,
-    const opt::optional<NFriend::State>& state,
+    const opt::optional<NFriendState>& state,
     const std::string& cursor,
     std::function<void(NFriendListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1176,7 +1177,7 @@ void GrpcClient::listFriends(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NFriendListPtr friends(new NFriendList());
-      assign(*friends, *data);
+      fromProto(*data, *friends);
       successCallback(friends);
     };
   }
@@ -1215,7 +1216,7 @@ void GrpcClient::createGroup(
   if (successCallback) {
     ctx->successCallback = [groupData, successCallback]() {
       NGroup group;
-      assign(group, *groupData);
+      fromProto(*groupData, group);
       successCallback(group);
     };
   }
@@ -1292,7 +1293,7 @@ void GrpcClient::listGroupUsers(
     NSessionPtr session,
     const std::string& groupId,
     const opt::optional<int32_t>& limit,
-    const opt::optional<NUserGroupState>& state,
+    const opt::optional<NGroupUserListGroupUserState>& state,
     const std::string& cursor,
     std::function<void(NGroupUserListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1305,7 +1306,7 @@ void GrpcClient::listGroupUsers(
   if (successCallback) {
     ctx->successCallback = [groupData, successCallback]() {
       NGroupUserListPtr users(new NGroupUserList());
-      assign(*users, *groupData);
+      fromProto(*groupData, *users);
       successCallback(users);
     };
   }
@@ -1413,7 +1414,7 @@ void GrpcClient::listGroups(
   if (successCallback) {
     ctx->successCallback = [groupData, successCallback]() {
       NGroupListPtr groups(new NGroupList());
-      assign(*groups, *groupData);
+      fromProto(*groupData, *groups);
       successCallback(groups);
     };
   }
@@ -1437,7 +1438,7 @@ void GrpcClient::listGroups(
 void GrpcClient::listUserGroups(
     NSessionPtr session,
     const opt::optional<int32_t>& limit,
-    const opt::optional<NUserGroupState>& state,
+    const opt::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1458,7 +1459,7 @@ void GrpcClient::listUserGroups(
     NSessionPtr session,
     const std::string& userId,
     const opt::optional<int32_t>& limit,
-    const opt::optional<NUserGroupState>& state,
+    const opt::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
     ErrorCallback errorCallback) {
@@ -1471,7 +1472,7 @@ void GrpcClient::listUserGroups(
   if (successCallback) {
     ctx->successCallback = [groupData, successCallback]() {
       NUserGroupListPtr groups(new NUserGroupList());
-      assign(*groups, *groupData);
+      fromProto(*groupData, *groups);
       successCallback(groups);
     };
   }
@@ -1601,7 +1602,7 @@ void GrpcClient::listLeaderboardRecords(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NLeaderboardRecordListPtr list(new NLeaderboardRecordList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -1641,7 +1642,7 @@ void GrpcClient::listLeaderboardRecordsAroundOwner(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NLeaderboardRecordListPtr list(new NLeaderboardRecordList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -1677,7 +1678,7 @@ void GrpcClient::writeLeaderboardRecord(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NLeaderboardRecord record;
-      assign(record, *data);
+      fromProto(*data, record);
       successCallback(record);
     };
   }
@@ -1714,7 +1715,7 @@ void GrpcClient::writeTournamentRecord(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NLeaderboardRecord record;
-      assign(record, *data);
+      fromProto(*data, record);
       successCallback(record);
     };
   }
@@ -1775,7 +1776,7 @@ void GrpcClient::listMatches(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NMatchListPtr match_list(new NMatchList());
-      assign(*match_list, *data);
+      fromProto(*data, *match_list);
       successCallback(match_list);
     };
   }
@@ -1816,7 +1817,7 @@ void GrpcClient::listNotifications(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NNotificationListPtr list(new NNotificationList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -1875,7 +1876,7 @@ void GrpcClient::listChannelMessages(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NChannelMessageListPtr list(new NChannelMessageList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -1915,7 +1916,7 @@ void GrpcClient::listTournaments(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NTournamentListPtr list(new NTournamentList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -1958,7 +1959,7 @@ void GrpcClient::listTournamentRecords(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NTournamentRecordListPtr list(new NTournamentRecordList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -1998,7 +1999,7 @@ void GrpcClient::listTournamentRecordsAroundOwner(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NTournamentRecordListPtr list(new NTournamentRecordList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -2055,7 +2056,7 @@ void GrpcClient::listStorageObjects(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NStorageObjectListPtr list(new NStorageObjectList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -2092,7 +2093,7 @@ void GrpcClient::listUsersStorageObjects(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NStorageObjectListPtr list(new NStorageObjectList());
-      assign(*list, *data);
+      fromProto(*data, *list);
       successCallback(list);
     };
   }
@@ -2115,7 +2116,7 @@ void GrpcClient::listUsersStorageObjects(
 
 void GrpcClient::writeStorageObjects(
     NSessionPtr session,
-    const std::vector<NStorageObjectWrite>& objects,
+    const std::vector<NWriteStorageObject>& objects,
     std::function<void(const NStorageObjectAcks&)> successCallback,
     ErrorCallback errorCallback) {
   NLOG_INFO("...");
@@ -2127,7 +2128,7 @@ void GrpcClient::writeStorageObjects(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NStorageObjectAcks acks;
-      assign(acks, data->acks());
+      fromProto(*data, acks);
       successCallback(acks);
     };
   }
@@ -2169,7 +2170,7 @@ void GrpcClient::readStorageObjects(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NStorageObjects objects;
-      assign(objects, data->objects());
+      fromProto(*data, objects);
       successCallback(objects);
     };
   }
@@ -2233,7 +2234,7 @@ void GrpcClient::rpc(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NRpc rpc;
-      assign(rpc, *data);
+      fromProto(*data, rpc);
       successCallback(rpc);
     };
   }
@@ -2265,7 +2266,7 @@ void GrpcClient::rpc(
   if (successCallback) {
     ctx->successCallback = [data, successCallback]() {
       NRpc rpc;
-      assign(rpc, *data);
+      fromProto(*data, rpc);
       successCallback(rpc);
     };
   }

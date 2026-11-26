@@ -46,6 +46,19 @@ NAKAMA_NAMESPACE_BEGIN
     /// This is not valid port, actual port will be selected automatically.
     static const int32_t DEFAULT_PORT = -1;
 
+    enum class NStoragePermissionRead
+    {
+        NO_READ     = 0,  ///< The object is only readable by server runtime.
+        OWNER_READ  = 1,  ///< Only the user who owns it may access.
+        PUBLIC_READ = 2   ///< Any user can read the object.
+    };
+
+    enum class NStoragePermissionWrite
+    {
+        NO_WRITE    = 0,  ///< The object is only writable by server runtime.
+        OWNER_WRITE = 1   ///< Only the user who owns it may write.
+    };
+
     struct NApiRequest {
         std::string verb;
         std::string url;

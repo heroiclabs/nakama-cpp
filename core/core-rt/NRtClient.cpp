@@ -182,7 +182,7 @@ void NRtClient::onTransportConnected() {
 void NRtClient::onTransportDisconnected(const NRtClientDisconnectInfo& info) {
   NLOG(NLogLevel::Debug, "code: %u, remote: %d, %s", info.code, info.remote, info.reason.c_str());
 
-  cancelAllRequests(static_cast<int32_t>(ErrorCode::CancelledByUser));
+  cancelAllRequests(ErrorCode::CancelledByUser);
 
   if (_listener) {
     _listener->onDisconnect(info);
@@ -1389,8 +1389,8 @@ void NRtClient::reqInternalError(int32_t cid, const NRtError& error) {
   }
 }
 
-void NRtClient::cancelAllRequests(int32_t code) {
-  NRtError err{code, "", {}};
+void NRtClient::cancelAllRequests(ErrorCode code) {
+  NRtError err{static_cast<int32_t>(code), "", {}};
   std::lock_guard<std::mutex> lock(_reqContextsLock);
   for (auto& r : _reqContexts) {
     if (r.second->errorCallback) {
