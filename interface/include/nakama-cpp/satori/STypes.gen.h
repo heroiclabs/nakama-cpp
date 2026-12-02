@@ -27,27 +27,9 @@
 #include <vector>
 
 #include <nakama-cpp/NExport.h>
-
-#ifndef SATORI_NAMESPACE
-    #define SATORI_NAMESPACE        Satori
-    #define SATORI_NAMESPACE_BEGIN  namespace SATORI_NAMESPACE {
-    #define SATORI_NAMESPACE_END    }
-#endif
+#include <nakama-cpp/satori/STypes.h>
 
 SATORI_NAMESPACE_BEGIN
-
-/// UNIX time in milliseconds.
-using STimestamp = uint64_t;
-
-/// Array of bytes.
-using SBytes = std::string;
-
-/// An HTTP request produced by the Satori low-level API builders.
-struct SApiRequest {
-    std::string verb;
-    std::string url;
-    std::string body;
-};
 
 /// A dynamically-typed JSON value (used for google.protobuf.Struct fields).
 using SVariant = std::variant<std::string, bool, int32_t, double>;

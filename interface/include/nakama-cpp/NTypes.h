@@ -20,7 +20,6 @@
 #include <cstdint>
 #include <string>
 #include <map>
-#include <variant>
 
 #ifndef NAKAMA_NAMESPACE
     #define NAKAMA_NAMESPACE        Nakama
@@ -64,6 +63,5 @@ NAKAMA_NAMESPACE_BEGIN
         std::string url;
         std::string body;
     };
-    using NVariant = std::variant<std::string, bool, int32_t, double>;
 
 NAKAMA_NAMESPACE_END
