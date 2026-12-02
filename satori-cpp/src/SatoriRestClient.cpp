@@ -166,6 +166,9 @@ void SatoriRestClient::tick() {
 
 // --- dispatch ------------------------------------------------------------------------------
 
+template <class T> struct IsSharedPtr : std::false_type {};
+template <class T> struct IsSharedPtr<std::shared_ptr<T>> : std::true_type {};
+
 template <class T>
 void SatoriRestClient::send(
     SApiRequest api,
@@ -219,9 +222,6 @@ void SatoriRestClient::send(
       std::move(api), auth, std::move(session), std::move(apiKey), std::move(onSuccess), std::move(onError),
       retryConfig);
 }
-
-template <class T> struct IsSharedPtr : std::false_type {};
-template <class T> struct IsSharedPtr<std::shared_ptr<T>> : std::true_type {};
 
 void SatoriRestClient::sendInternal(
     SApiRequest api,
