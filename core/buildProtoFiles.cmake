@@ -56,9 +56,16 @@ package nakama.api;
 import public \"api/api.proto\";
 ")
 
+    set(GOOGLEAPIS ${CMAKE_CURRENT_BINARY_DIR}/googleapis)
+    set(GOOGLEAPIS_URL https://raw.githubusercontent.com/googleapis/googleapis/a6f4580d494b12461aa1b9190cac8eefe8a3fd22)
+    file(DOWNLOAD ${GOOGLEAPIS_URL}/google/api/annotations.proto ${GOOGLEAPIS}/google/api/annotations.proto
+            EXPECTED_HASH SHA256=e79ea741cb605a65e78ca322174764a4af9fde1962c1631e12b84c4934ba9a6c)
+    file(DOWNLOAD ${GOOGLEAPIS_URL}/google/api/http.proto ${GOOGLEAPIS}/google/api/http.proto
+            EXPECTED_HASH SHA256=ead99129aa15dd5f6233942030c72eec33bc0d7b1c7c260dc143293ef66c5b78)
+
     file(GLOB_RECURSE NAKAMA_GRPC_PROTO_FILES
             ${NAKAMA}/apigrpc/*.proto
-            ${NAKAMA}/build/grpc-gateway-v2.3.0/third_party/googleapis/*.proto
+            ${GOOGLEAPIS}/*.proto
             ${NAKAMA}/vendor/github.com/grpc-ecosystem/grpc-gateway/v2/*.proto
     )
     add_library(nakama-grpc-proto OBJECT ${NAKAMA_GRPC_PROTO_FILES} ${api_compat_proto})
@@ -70,12 +77,6 @@ import public \"api/api.proto\";
     )
     target_include_directories(nakama-grpc-proto PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
 
-    install(TARGETS
-            nakama-grpc-proto
-            EXPORT nakama-export
-            LIBRARY ARCHIVE RUNTIME
-    )
-
     # Order of import directories is VERY important. It is because generated .pb.c files import generated .pb.h
     # using relative path calculated from import directories. We want internally generated identifier names
     # to match import path. Docs unhelpfully doesn't mention any of it, except for a single vague sentence
@@ -83,7 +84,7 @@ import public \"api/api.proto\";
     #
     # TLDR; put most specific import paths first
     set(NAKAMA_GRPC_PROTO_IMPORT_DIRS
-            ${NAKAMA}/build/grpc-gateway-v2.3.0/third_party/googleapis  # dep of apigrpc.proto
+            ${GOOGLEAPIS}  # dep of apigrpc.proto
             ${NAKAMA}/vendor/github.com/grpc-ecosystem/grpc-gateway/v2  # dep of apigrpc.proto
             ${CMAKE_CURRENT_BINARY_DIR}/_proto  # this makes 'github.com/heroiclabs/nakama-common/api/api.proto' import work
             ${NAKAMA}    # this path relative to .proto file gives us canonical name apigrpc/apigrpc.pb.h we want
