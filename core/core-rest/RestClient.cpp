@@ -1,5 +1,5 @@
 /*
- * Copyright 2019 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,52 +15,132 @@
  */
 
 #include "RestClient.h"
-#include "NTypes.proto.gen.h"
-#include "NRtTypes.proto.gen.h"
+
 #include "DefaultSession.h"
-#include <rapidjson/document.h>
+#include "NTypes.json.gen.h"
 #include "StrUtil.h"
-#include "google/protobuf/util/json_util.h"
 #include "grpc_status_code_enum.h"
+#include "nakama-cpp/NLowLevelApi.gen.h"
+#include "nakama-cpp/NUtils.h"
 #include "nakama-cpp/NakamaVersion.h"
 #include "nakama-cpp/log/NLogger.h"
-#include <rapidjson/stringbuffer.h>
-#include <rapidjson/writer.h>
 
-#include <functional>
+#include <rapidjson/document.h>
+
+#include <algorithm>
 #include <optional>
 #include <string>
-
-#undef NMODULE_NAME
-#define NMODULE_NAME "Nakama::RestClient"
-
-using namespace std;
+#include <type_traits>
+#include <utility>
 
 namespace Nakama {
 
-void AddBoolArg(NHttpQueryArgs& args, string&& name, bool value) {
-  value ? args.emplace(name, "true") : args.emplace(name, "false");
+namespace {
+
+NHttpReqMethod toMethod(const std::string& verb) {
+  if (verb == "GET")
+    return NHttpReqMethod::GET;
+  if (verb == "PUT")
+    return NHttpReqMethod::PUT;
+  if (verb == "DELETE")
+    return NHttpReqMethod::DEL;
+  return NHttpReqMethod::POST;
 }
 
-string jsonDocToStr(rapidjson::Document& document) {
-  rapidjson::StringBuffer buffer;
-  rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-  document.Accept(writer);
-  return buffer.GetString();
-}
+// Generated URLs carry an already-encoded query string; transports expect the
+// path and (encoded) query args separately.
+void splitUrl(const std::string& url, NHttpRequest& req) {
+  const auto queryStart = url.find('?');
+  req.path = url.substr(0, queryStart);
+  if (queryStart == std::string::npos)
+    return;
 
-void addVarsToJsonDoc(rapidjson::Document& document, const NStringMap& vars) {
-  if (!vars.empty()) {
-    rapidjson::Value jsonObj;
-    jsonObj.SetObject();
-
-    for (auto& p : vars) {
-      jsonObj.AddMember(rapidjson::Value::StringRefType(p.first.c_str()), p.second, document.GetAllocator());
+  const std::string query = url.substr(queryStart + 1);
+  size_t pos = 0;
+  while (pos <= query.size()) {
+    size_t end = query.find('&', pos);
+    if (end == std::string::npos)
+      end = query.size();
+    const std::string pair = query.substr(pos, end - pos);
+    if (!pair.empty()) {
+      const auto eq = pair.find('=');
+      req.queryArgs.emplace(pair.substr(0, eq), eq == std::string::npos ? "" : pair.substr(eq + 1));
     }
-
-    document.AddMember("vars", std::move(jsonObj), document.GetAllocator());
+    pos = end + 1;
   }
 }
+
+// Connection errors and HTTP 5xx are worth retrying; everything else is final.
+bool isTransient(int statusCode) {
+  return statusCode == InternalStatusCodes::CONNECTION_ERROR || (statusCode >= 500 && statusCode < 600);
+}
+
+NError toError(const NHttpResponse& response) {
+  std::string errMessage;
+  ErrorCode code = ErrorCode::Unknown;
+
+  if (response.statusCode == InternalStatusCodes::CONNECTION_ERROR) {
+    code = ErrorCode::ConnectionError;
+    errMessage.append("message: ").append(response.errorMessage);
+  } else if (response.statusCode == InternalStatusCodes::CANCELLED_BY_USER) {
+    code = ErrorCode::CancelledByUser;
+    errMessage.append("message: ").append(response.errorMessage);
+  } else if (response.statusCode == InternalStatusCodes::INTERNAL_TRANSPORT_ERROR) {
+    code = ErrorCode::InternalError;
+    errMessage.append("message: ").append(response.errorMessage);
+  } else if (!response.body.empty() && response.body[0] == '{') {
+    rapidjson::Document document;
+    if (document.Parse(response.body).HasParseError()) {
+      errMessage = "Parse JSON failed: " + response.body;
+      code = ErrorCode::InternalError;
+    } else {
+      if (document.HasMember("message") && document["message"].IsString()) {
+        errMessage.append("message: ").append(document["message"].GetString());
+      }
+
+      if (document.HasMember("code") && document["code"].IsNumber()) {
+        int serverErrCode = document["code"].GetInt();
+
+        switch (serverErrCode) {
+          case grpc::StatusCode::UNAVAILABLE:
+            code = ErrorCode::ConnectionError;
+            break;
+          case grpc::StatusCode::INTERNAL:
+            code = ErrorCode::InternalError;
+            break;
+          case grpc::StatusCode::NOT_FOUND:
+            code = ErrorCode::NotFound;
+            break;
+          case grpc::StatusCode::ALREADY_EXISTS:
+            code = ErrorCode::AlreadyExists;
+            break;
+          case grpc::StatusCode::INVALID_ARGUMENT:
+            code = ErrorCode::InvalidArgument;
+            break;
+          case grpc::StatusCode::UNAUTHENTICATED:
+            code = ErrorCode::Unauthenticated;
+            break;
+          case grpc::StatusCode::PERMISSION_DENIED:
+            code = ErrorCode::PermissionDenied;
+            break;
+          default:
+            errMessage.append("\ncode: ").append(std::to_string(serverErrCode));
+            break;
+        }
+      }
+    }
+  }
+
+  if (errMessage.empty()) {
+    errMessage.append("message: ").append(response.errorMessage);
+    errMessage.append("\nHTTP status: ").append(std::to_string(response.statusCode));
+    errMessage.append("\nbody: ").append(response.body);
+  }
+
+  return NError(std::move(errMessage), code);
+}
+
+} // namespace
 
 RestClient::RestClient(const NClientParameters& parameters, NHttpTransportPtr httpClient)
     : _httpClient(std::move(httpClient)) {
@@ -86,171 +166,217 @@ RestClient::RestClient(const NClientParameters& parameters, NHttpTransportPtr ht
 }
 
 RestClient::~RestClient() {
-  disconnect();
+  _httpClient->cancelAllRequests();
 
-  if (_reqContexts.size() > 0) {
-    NLOG(NLogLevel::Warn, "Not handled %u request(s) detected.", _reqContexts.size());
-
-    for (RestReqContext* reqContext : _reqContexts) {
-      delete reqContext;
-    }
-
-    _reqContexts.clear();
+  if (!_pendingRetries.empty()) {
+    NLOG(NLogLevel::Warn, "Dropping %u request(s) waiting for a retry.", (unsigned)_pendingRetries.size());
+    _pendingRetries.clear();
   }
 }
 
-void RestClient::disconnect() { _httpClient->cancelAllRequests(); }
+void RestClient::disconnect() {
+  _httpClient->cancelAllRequests();
 
-void RestClient::tick() { _httpClient->tick(); }
-
-RestReqContext* RestClient::createReqContext(google::protobuf::Message* data) {
-  RestReqContext* ctx = new RestReqContext();
-  ctx->data = data;
-  _reqContexts.emplace(ctx);
-  return ctx;
+  // Requests waiting for a retry are cancelled too.
+  auto pending = std::move(_pendingRetries);
+  _pendingRetries.clear();
+  for (auto& retry : pending) {
+    fail(retry.request, NError("Request cancelled.", ErrorCode::CancelledByUser));
+  }
 }
 
-void RestClient::setBasicAuth(RestReqContext* ctx) { ctx->auth.append(_basicAuthMetadata); }
+void RestClient::tick() {
+  _httpClient->tick();
 
-void RestClient::setSessionAuth(RestReqContext* ctx, NSessionPtr session) {
-  ctx->auth.append("Bearer ").append(session->getAuthToken());
+  if (_pendingRetries.empty())
+    return;
+
+  // Take due retries out first: dispatching may queue new retries.
+  const auto now = std::chrono::steady_clock::now();
+  std::vector<PendingRetry> due;
+  auto notDue = std::stable_partition(
+      _pendingRetries.begin(), _pendingRetries.end(), [now](const PendingRetry& retry) { return retry.due > now; });
+  std::move(notDue, _pendingRetries.end(), std::back_inserter(due));
+  _pendingRetries.erase(notDue, _pendingRetries.end());
+
+  for (auto& retry : due) {
+    dispatch(retry.request);
+  }
 }
 
-void RestClient::sendReq(
-    RestReqContext* ctx,
-    NHttpReqMethod method,
-    std::string&& path,
-    std::string&& body,
-    NHttpQueryArgs&& args) {
+// --- dispatch ------------------------------------------------------------------------------
+
+template <class T> struct IsSharedPtr : std::false_type {};
+template <class T> struct IsSharedPtr<std::shared_ptr<T>> : std::true_type {};
+
+template <class T>
+void RestClient::send(
+    NApiRequest api,
+    RestAuth auth,
+    NSessionPtr session,
+    std::function<void(T)> callback,
+    ErrorCallback onError,
+    const NRetryConfig& retryConfig) {
+  using Value = std::decay_t<T>;
+  auto onSuccess = [callback](const std::string& body) {
+    Value value;
+    if constexpr (std::is_same_v<Value, NSessionPtr>) {
+      value = DefaultSession::fromJson(body);
+      if (!value)
+        return false;
+    } else {
+      rapidjson::Document doc;
+      if (doc.Parse(body.c_str()).HasParseError() || !doc.IsObject())
+        return false;
+      if constexpr (IsSharedPtr<Value>::value) {
+        value = std::make_shared<typename Value::element_type>();
+        fromJson(doc, *value);
+      } else {
+        fromJson(doc, value);
+      }
+    }
+    if (callback)
+      callback(value);
+    return true;
+  };
+  sendInternal(std::move(api), auth, std::move(session), std::move(onSuccess), std::move(onError), retryConfig);
+}
+
+void RestClient::send(
+    NApiRequest api,
+    RestAuth auth,
+    NSessionPtr session,
+    std::function<void()> callback,
+    ErrorCallback onError,
+    const NRetryConfig& retryConfig) {
+  auto onSuccess = [callback](const std::string&) {
+    if (callback)
+      callback();
+    return true;
+  };
+  sendInternal(std::move(api), auth, std::move(session), std::move(onSuccess), std::move(onError), retryConfig);
+}
+
+void RestClient::sendInternal(
+    NApiRequest api,
+    RestAuth auth,
+    NSessionPtr session,
+    std::function<bool(const std::string&)> onSuccess,
+    ErrorCallback onError,
+    const NRetryConfig& retryConfig) {
+  auto request = std::make_shared<RestRequest>();
+  request->config = retryConfig;
+  request->api = std::move(api);
+  request->auth = auth;
+  request->session = std::move(session);
+  request->onSuccess = std::move(onSuccess);
+  request->onError = std::move(onError);
+  request->deadline = std::chrono::steady_clock::now() + NRetryConfig::MAX_TOTAL_RETRY_TIME;
+
+  if (auth == RestAuth::Session && !request->session) {
+    fail(request, NError("Session is required.", ErrorCode::InvalidArgument));
+    return;
+  }
+
+  dispatch(request);
+}
+
+void RestClient::dispatch(const RestRequestPtr& request) {
+  const NSessionPtr& session = request->session;
+  const bool needsRefresh =
+      request->auth == RestAuth::Session && !session->getRefreshToken().empty() &&
+      session->isExpired(
+          getUnixTimestampMs() + std::chrono::milliseconds(NRetryConfig::SESSION_REFRESH_BUFFER).count());
+
+  if (!needsRefresh) {
+    sendHttp(request);
+    return;
+  }
+
+  if (session->isRefreshExpired()) {
+    fail(request, NError("Refresh token has expired.", ErrorCode::Unauthenticated));
+    return;
+  }
+
+  // Refresh first (basic auth, retried like any request), then send the original
+  // request with the new session. The caller's session object is left unchanged;
+  // the new one is reported through onSessionRefreshed.
+  NSessionRefreshRequest params;
+  params.token = session->getRefreshToken();
+
+  auto refresh = std::make_shared<RestRequest>();
+  refresh->api = BuildSessionRefreshRequest(params);
+  refresh->auth = RestAuth::Basic;
+  refresh->deadline = request->deadline;
+  refresh->config = request->config;
+  refresh->onSuccess = [this, request](const std::string& body) {
+    NSessionPtr refreshed = DefaultSession::fromJson(body);
+    if (!refreshed)
+      return false;
+    request->session = refreshed;
+    if (request->config.onSessionRefreshed)
+      request->config.onSessionRefreshed(refreshed);
+    sendHttp(request);
+    return true;
+  };
+  refresh->onError = [this, request](const NError& error) {
+    fail(request, NError("Session refresh failed. " + error.message, error.code));
+  };
+
+  sendHttp(refresh);
+}
+
+void RestClient::sendHttp(const RestRequestPtr& request) {
   NHttpRequest req;
-
-  req.method = method;
-  req.path = std::move(path);
-  req.body = std::move(body);
-  req.queryArgs = std::move(args);
+  req.method = toMethod(request->api.verb);
+  splitUrl(request->api.url, req);
+  req.body = request->api.body;
 
   req.headers.emplace("Accept", "application/json");
   req.headers.emplace("Content-Type", "application/json");
-  if (!ctx->auth.empty())
-    req.headers.emplace("Authorization", std::move(ctx->auth));
-
-  _httpClient->request(req, [this, ctx](NHttpResponsePtr response) { onResponse(ctx, response); });
-}
-
-void RestClient::onResponse(RestReqContext* reqContext, NHttpResponsePtr response) {
-  auto it = _reqContexts.find(reqContext);
-
-  if (it != _reqContexts.end()) {
-    if (response->statusCode == 200) // OK
-    {
-      if (reqContext->successCallback) {
-        bool ok = true;
-
-        if (reqContext->data) {
-          google::protobuf::util::JsonParseOptions options;
-          options.ignore_unknown_fields = true;
-          auto status = google::protobuf::util::JsonStringToMessage(response->body, reqContext->data, options);
-          ok = status.ok();
-
-          if (!ok) {
-            reqError(
-                reqContext, NError(
-                                "Parse JSON failed. HTTP body: " + response->body + " error: " + status.ToString(),
-                                ErrorCode::InternalError));
-          }
-        }
-
-        if (ok) {
-          reqContext->successCallback();
-        }
-      }
-    } else {
-      std::string errMessage;
-      ErrorCode code = ErrorCode::Unknown;
-
-      if (response->statusCode == InternalStatusCodes::CONNECTION_ERROR) {
-        code = ErrorCode::ConnectionError;
-        errMessage.append("message: ").append(response->errorMessage);
-      } else if (response->statusCode == InternalStatusCodes::CANCELLED_BY_USER) {
-        code = ErrorCode::CancelledByUser;
-        errMessage.append("message: ").append(response->errorMessage);
-      } else if (response->statusCode == InternalStatusCodes::INTERNAL_TRANSPORT_ERROR) {
-        code = ErrorCode::InternalError;
-        errMessage.append("message: ").append(response->errorMessage);
-      } else if (!response->body.empty() && response->body[0] == '{') // have to be JSON
-      {
-        try {
-          rapidjson::Document document;
-
-          if (document.Parse(response->body).HasParseError()) {
-            errMessage = "Parse JSON failed: " + response->body;
-            code = ErrorCode::InternalError;
-          } else {
-            auto& jsonMessage = document["message"];
-            auto& jsonCode = document["code"];
-
-            if (jsonMessage.IsString()) {
-              errMessage.append("message: ").append(jsonMessage.GetString());
-            }
-
-            if (jsonCode.IsNumber()) {
-              int serverErrCode = jsonCode.GetInt();
-
-              switch (serverErrCode) {
-                case grpc::StatusCode::UNAVAILABLE:
-                  code = ErrorCode::ConnectionError;
-                  break;
-                case grpc::StatusCode::INTERNAL:
-                  code = ErrorCode::InternalError;
-                  break;
-                case grpc::StatusCode::NOT_FOUND:
-                  code = ErrorCode::NotFound;
-                  break;
-                case grpc::StatusCode::ALREADY_EXISTS:
-                  code = ErrorCode::AlreadyExists;
-                  break;
-                case grpc::StatusCode::INVALID_ARGUMENT:
-                  code = ErrorCode::InvalidArgument;
-                  break;
-                case grpc::StatusCode::UNAUTHENTICATED:
-                  code = ErrorCode::Unauthenticated;
-                  break;
-                case grpc::StatusCode::PERMISSION_DENIED:
-                  code = ErrorCode::PermissionDenied;
-                  break;
-
-                default:
-                  errMessage.append("\ncode: ").append(std::to_string(serverErrCode));
-                  break;
-              }
-            }
-          }
-        } catch (exception& e) {
-          NLOG_ERROR("exception: " + string(e.what()));
-        }
-      }
-
-      if (errMessage.empty()) {
-        errMessage.append("message: ").append(response->errorMessage);
-        errMessage.append("\nHTTP status: ").append(std::to_string(response->statusCode));
-        errMessage.append("\nbody: ").append(response->body);
-      }
-
-      reqError(reqContext, NError(std::move(errMessage), code));
-    }
-
-    delete reqContext;
-    _reqContexts.erase(it);
-  } else {
-    reqError(nullptr, NError("Not found request context.", ErrorCode::InternalError));
+  if (request->auth == RestAuth::Basic) {
+    req.headers.emplace("Authorization", _basicAuthMetadata);
+  } else if (request->auth == RestAuth::Session) {
+    req.headers.emplace("Authorization", "Bearer " + request->session->getAuthToken());
   }
+
+  _httpClient->request(req, [this, request](NHttpResponsePtr response) { onHttpResponse(request, response); });
 }
 
-void RestClient::reqError(RestReqContext* reqContext, const NError& error) {
+void RestClient::onHttpResponse(const RestRequestPtr& request, const NHttpResponsePtr& response) {
+  if (response->statusCode == 200) {
+    if (!request->onSuccess || request->onSuccess(response->body))
+      return;
+    fail(request, NError("Parse JSON failed. HTTP body: " + response->body, ErrorCode::InternalError));
+    return;
+  }
+
+  const auto now = std::chrono::steady_clock::now();
+  if (isTransient(response->statusCode) && request->attempt < request->config.maxRetries) {
+    // Exponential backoff with full jitter: wait a random time in [0, base * 2^attempt].
+    const int64_t maxTotalMs = std::chrono::milliseconds(NRetryConfig::MAX_TOTAL_RETRY_TIME).count();
+    int64_t maxDelayMs = std::max(request->config.baseDelayMs, 0);
+    for (int32_t i = 0; i < request->attempt && maxDelayMs < maxTotalMs; ++i) {
+      maxDelayMs *= 2;
+    }
+    std::uniform_int_distribution<int64_t> delay(0, maxDelayMs);
+
+    const auto retryAt = now + std::chrono::milliseconds(delay(_random));
+    if (retryAt < request->deadline) {
+      ++request->attempt;
+      _pendingRetries.push_back({retryAt, request});
+      return;
+    }
+  }
+
+  fail(request, toError(*response));
+}
+
+void RestClient::fail(const RestRequestPtr& request, const NError& error) {
   NLOG_ERROR(error);
 
-  if (reqContext && reqContext->errorCallback) {
-    reqContext->errorCallback(error);
+  if (request->onError) {
+    request->onError(error);
   } else if (_defaultErrorCallback) {
     _defaultErrorCallback(error);
   } else {
@@ -258,50 +384,22 @@ void RestClient::reqError(RestReqContext* reqContext, const NError& error) {
   }
 }
 
+// --- authentication ------------------------------------------------------------------------
+
 void RestClient::authenticateDevice(
     const std::string& id,
     const std::optional<std::string>& username,
     const std::optional<bool>& create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (username)
-      args.emplace("username", encodeURIComponent(*username));
-
-    if (create) {
-      AddBoolArg(args, "create", *create);
-    }
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/device", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateDeviceRequest params;
+  params.account.id = id;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username.value_or("");
+  send(BuildAuthenticateDeviceRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::authenticateEmail(
@@ -311,41 +409,15 @@ void RestClient::authenticateEmail(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("username", encodeURIComponent(username));
-    AddBoolArg(args, "create", create);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("email", email, document.GetAllocator());
-    document.AddMember("password", password, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/email", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateEmailRequest params;
+  params.account.email = email;
+  params.account.password = password;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username;
+  send(BuildAuthenticateEmailRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::authenticateFacebook(
@@ -355,41 +427,15 @@ void RestClient::authenticateFacebook(
     bool importFriends,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("username", encodeURIComponent(username));
-    AddBoolArg(args, "create", create);
-    AddBoolArg(args, "import", importFriends);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", accessToken, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/facebook", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateFacebookRequest params;
+  params.account.token = accessToken;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username;
+  params.sync = importFriends;
+  send(BuildAuthenticateFacebookRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::authenticateGoogle(
@@ -398,40 +444,14 @@ void RestClient::authenticateGoogle(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("username", encodeURIComponent(username));
-    AddBoolArg(args, "create", create);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", accessToken, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/google", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateGoogleRequest params;
+  params.account.token = accessToken;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username;
+  send(BuildAuthenticateGoogleRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::authenticateGameCenter(
@@ -445,45 +465,21 @@ void RestClient::authenticateGameCenter(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("username", encodeURIComponent(username));
-    AddBoolArg(args, "create", create);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("player_id", playerId, document.GetAllocator());
-    document.AddMember("bundle_id", bundleId, document.GetAllocator());
-    document.AddMember("timestamp_seconds", timestampSeconds, document.GetAllocator());
-    document.AddMember("salt", salt, document.GetAllocator());
-    document.AddMember("signature", signature, document.GetAllocator());
-    document.AddMember("public_key_url", publicKeyUrl, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/gamecenter", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateGameCenterRequest params;
+  params.account.playerId = playerId;
+  params.account.bundleId = bundleId;
+  params.account.timestampSeconds = static_cast<int64_t>(timestampSeconds);
+  params.account.salt = salt;
+  params.account.signature = signature;
+  params.account.publicKeyUrl = publicKeyUrl;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username;
+  send(
+      BuildAuthenticateGameCenterRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::authenticateApple(
@@ -492,40 +488,14 @@ void RestClient::authenticateApple(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("username", encodeURIComponent(username));
-    AddBoolArg(args, "create", create);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", token, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/apple", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateAppleRequest params;
+  params.account.token = token;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username;
+  send(BuildAuthenticateAppleRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::authenticateCustom(
@@ -534,40 +504,14 @@ void RestClient::authenticateCustom(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("username", encodeURIComponent(username));
-    AddBoolArg(args, "create", create);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/custom", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateCustomRequest params;
+  params.account.id = id;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username;
+  send(BuildAuthenticateCustomRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::authenticateSteam(
@@ -576,135 +520,61 @@ void RestClient::authenticateSteam(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("username", encodeURIComponent(username));
-    AddBoolArg(args, "create", create);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", token, document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/authenticate/steam", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAuthenticateSteamRequest params;
+  params.account.token = token;
+  params.account.vars = vars;
+  params.create = create;
+  params.username = username;
+  send(BuildAuthenticateSteamRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::authenticateRefresh(
     NSessionPtr session,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    auto sessionData(make_shared<nakama::api::Session>());
-    RestReqContext* ctx = createReqContext(sessionData.get());
-    setBasicAuth(ctx);
-
-    if (successCallback) {
-      ctx->successCallback = [sessionData, successCallback]() {
-        NSessionPtr session(
-            new DefaultSession(sessionData->token(), sessionData->refresh_token(), sessionData->created()));
-        successCallback(session);
-      };
-    }
-
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", session->getRefreshToken(), document.GetAllocator());
-    addVarsToJsonDoc(document, vars);
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/session/refresh", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  if (!session) {
+    auto request = std::make_shared<RestRequest>();
+    request->onError = errorCallback;
+    fail(request, NError("Session is required.", ErrorCode::InvalidArgument));
+    return;
   }
+
+  NSessionRefreshRequest params;
+  params.token = session->getRefreshToken();
+  params.vars = vars;
+  send(BuildSessionRefreshRequest(params), RestAuth::Basic, nullptr, successCallback, errorCallback, retryConfig);
 }
+
 void RestClient::sessionLogout(
     NSessionPtr session,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", session->getAuthToken(), document.GetAllocator());
-    document.AddMember("refreshToken", session->getRefreshToken(), document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/session/logout", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NSessionLogoutRequest params;
+  if (session) {
+    params.token = session->getAuthToken();
+    params.refreshToken = session->getRefreshToken();
   }
+  send(BuildSessionLogoutRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
+
+// --- account linking -----------------------------------------------------------------------
 
 void RestClient::linkFacebook(
     NSessionPtr session,
     const std::string& accessToken,
     const std::optional<bool>& importFriends,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (importFriends)
-      AddBoolArg(args, "import", *importFriends);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", accessToken, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/facebook", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLinkFacebookRequest params;
+  params.account.token = accessToken;
+  params.sync = importFriends;
+  send(BuildLinkFacebookRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::linkEmail(
@@ -712,82 +582,34 @@ void RestClient::linkEmail(
     const std::string& email,
     const std::string& password,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("email", email, document.GetAllocator());
-    document.AddMember("password", password, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/email", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountEmail params;
+  params.email = email;
+  params.password = password;
+  send(BuildLinkEmailRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::linkDevice(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/device", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountDevice params;
+  params.id = id;
+  send(BuildLinkDeviceRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::linkGoogle(
     NSessionPtr session,
     const std::string& accessToken,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", accessToken, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/google", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLinkGoogleRequest params;
+  params.account.token = accessToken;
+  send(BuildLinkGoogleRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::linkGameCenter(
@@ -799,140 +621,60 @@ void RestClient::linkGameCenter(
     const std::string& signature,
     const std::string& publicKeyUrl,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("player_id", playerId, document.GetAllocator());
-    document.AddMember("bundle_id", bundleId, document.GetAllocator());
-    document.AddMember("timestamp_seconds", timestampSeconds, document.GetAllocator());
-    document.AddMember("salt", salt, document.GetAllocator());
-    document.AddMember("signature", signature, document.GetAllocator());
-    document.AddMember("public_key_url", publicKeyUrl, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/gamecenter", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountGameCenter params;
+  params.playerId = playerId;
+  params.bundleId = bundleId;
+  params.timestampSeconds = static_cast<int64_t>(timestampSeconds);
+  params.salt = salt;
+  params.signature = signature;
+  params.publicKeyUrl = publicKeyUrl;
+  send(BuildLinkGameCenterRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::linkApple(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", token, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/apple", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLinkAppleRequest params;
+  params.account.token = token;
+  send(BuildLinkAppleRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::linkSteam(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", token, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/steam", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLinkSteamRequest params;
+  params.account.token = token;
+  send(BuildLinkSteamRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::linkCustom(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/link/custom", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountCustom params;
+  params.id = id;
+  send(BuildLinkCustomRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkFacebook(
     NSessionPtr session,
     const std::string& accessToken,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", accessToken, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/facebook", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountFacebook params;
+  params.token = accessToken;
+  send(BuildUnlinkFacebookRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkEmail(
@@ -940,55 +682,23 @@ void RestClient::unlinkEmail(
     const std::string& email,
     const std::string& password,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("email", email, document.GetAllocator());
-    document.AddMember("password", password, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/email", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountEmail params;
+  params.email = email;
+  params.password = password;
+  send(BuildUnlinkEmailRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkGoogle(
     NSessionPtr session,
     const std::string& accessToken,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", accessToken, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/google", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountGoogle params;
+  params.token = accessToken;
+  send(BuildUnlinkGoogleRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkGameCenter(
@@ -1000,140 +710,60 @@ void RestClient::unlinkGameCenter(
     const std::string& signature,
     const std::string& publicKeyUrl,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("player_id", playerId, document.GetAllocator());
-    document.AddMember("bundle_id", bundleId, document.GetAllocator());
-    document.AddMember("timestamp_seconds", timestampSeconds, document.GetAllocator());
-    document.AddMember("salt", salt, document.GetAllocator());
-    document.AddMember("signature", signature, document.GetAllocator());
-    document.AddMember("public_key_url", publicKeyUrl, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/gamecenter", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountGameCenter params;
+  params.playerId = playerId;
+  params.bundleId = bundleId;
+  params.timestampSeconds = static_cast<int64_t>(timestampSeconds);
+  params.salt = salt;
+  params.signature = signature;
+  params.publicKeyUrl = publicKeyUrl;
+  send(BuildUnlinkGameCenterRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkApple(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", token, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/apple", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountApple params;
+  params.token = token;
+  send(BuildUnlinkAppleRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkSteam(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", token, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/steam", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountSteam params;
+  params.token = token;
+  send(BuildUnlinkSteamRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkDevice(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/device", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountDevice params;
+  params.id = id;
+  send(BuildUnlinkDeviceRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::unlinkCustom(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/account/unlink/custom", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAccountCustom params;
+  params.id = id;
+  send(BuildUnlinkCustomRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::importFacebookFriends(
@@ -1141,77 +771,32 @@ void RestClient::importFacebookFriends(
     const std::string& token,
     const std::optional<bool>& reset,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (reset)
-      AddBoolArg(args, "reset", *reset);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", token, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/friend/facebook", std::move(body), std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NImportFacebookFriendsRequest params;
+  params.account.token = token;
+  params.reset = reset;
+  send(
+      BuildImportFacebookFriendsRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
+
+// --- account & users -----------------------------------------------------------------------
 
 void RestClient::getAccount(
     NSessionPtr session,
     std::function<void(const NAccount&)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto accoutData(make_shared<nakama::api::Account>());
-    RestReqContext* ctx = createReqContext(accoutData.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [accoutData, successCallback]() {
-        NAccount account;
-        fromProto(*accoutData, account);
-        successCallback(account);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/account", "");
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  send(BuildGetAccountRequest(), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::deleteAccount(
     NSessionPtr session,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    sendReq(ctx, NHttpReqMethod::DEL, "/v2/account", "");
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  send(BuildDeleteAccountRequest(), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::updateAccount(
@@ -1223,38 +808,16 @@ void RestClient::updateAccount(
     const std::optional<std::string>& location,
     const std::optional<std::string>& timezone,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    if (username)
-      document.AddMember("username", *username, document.GetAllocator());
-    if (displayName)
-      document.AddMember("display_name", *displayName, document.GetAllocator());
-    if (avatarUrl)
-      document.AddMember("avatar_url", *avatarUrl, document.GetAllocator());
-    if (langTag)
-      document.AddMember("lang_tag", *langTag, document.GetAllocator());
-    if (location)
-      document.AddMember("location", *location, document.GetAllocator());
-    if (timezone)
-      document.AddMember("timezone", *timezone, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::PUT, "/v2/account", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NUpdateAccountRequest params;
+  params.username = username.value_or("");
+  params.displayName = displayName.value_or("");
+  params.avatarUrl = avatarUrl.value_or("");
+  params.langTag = langTag.value_or("");
+  params.location = location.value_or("");
+  params.timezone = timezone.value_or("");
+  send(BuildUpdateAccountRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::getUsers(
@@ -1263,72 +826,28 @@ void RestClient::getUsers(
     const std::vector<std::string>& usernames,
     const std::vector<std::string>& facebookIds,
     std::function<void(const NUsers&)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto usersData(make_shared<nakama::api::Users>());
-    RestReqContext* ctx = createReqContext(usersData.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [usersData, successCallback]() {
-        NUsers users;
-        fromProto(*usersData, users);
-        successCallback(users);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("ids", id);
-    }
-
-    for (auto& username : usernames) {
-      args.emplace("usernames", encodeURIComponent(username));
-    }
-
-    for (auto& facebookId : facebookIds) {
-      args.emplace("facebook_ids", facebookId);
-    }
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/user", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NGetUsersRequest params;
+  params.ids = ids;
+  params.usernames = usernames;
+  params.facebookIds = facebookIds;
+  send(BuildGetUsersRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
+
+// --- friends -------------------------------------------------------------------------------
 
 void RestClient::addFriends(
     NSessionPtr session,
     const std::vector<std::string>& ids,
     const std::vector<std::string>& usernames,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("ids", id);
-    }
-
-    for (auto& username : usernames) {
-      args.emplace("usernames", encodeURIComponent(username));
-    }
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/friend", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAddFriendsRequest params;
+  params.ids = ids;
+  params.usernames = usernames;
+  send(BuildAddFriendsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::deleteFriends(
@@ -1336,30 +855,12 @@ void RestClient::deleteFriends(
     const std::vector<std::string>& ids,
     const std::vector<std::string>& usernames,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("ids", id);
-    }
-
-    for (auto& username : usernames) {
-      args.emplace("usernames", encodeURIComponent(username));
-    }
-
-    sendReq(ctx, NHttpReqMethod::DEL, "/v2/friend", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NDeleteFriendsRequest params;
+  params.ids = ids;
+  params.usernames = usernames;
+  send(BuildDeleteFriendsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::blockFriends(
@@ -1367,30 +868,12 @@ void RestClient::blockFriends(
     const std::vector<std::string>& ids,
     const std::vector<std::string>& usernames,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("ids", id);
-    }
-
-    for (auto& username : usernames) {
-      args.emplace("usernames", encodeURIComponent(username));
-    }
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/friend/block", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NBlockFriendsRequest params;
+  params.ids = ids;
+  params.usernames = usernames;
+  send(BuildBlockFriendsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::listFriends(
@@ -1399,37 +882,17 @@ void RestClient::listFriends(
     const std::optional<NFriendState>& state,
     const std::string& cursor,
     std::function<void(NFriendListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::FriendList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NFriendListPtr friends(new NFriendList());
-        fromProto(*data, *friends);
-        successCallback(friends);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (state)
-      args.emplace("state", std::to_string((int32_t)*state));
-    if (!cursor.empty())
-      args.emplace("cursor", encodeURIComponent(cursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/friend", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListFriendsRequest params;
+  params.limit = limit;
+  if (state)
+    params.state = static_cast<int32_t>(*state);
+  params.cursor = cursor;
+  send(BuildListFriendsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
+
+// --- groups --------------------------------------------------------------------------------
 
 void RestClient::createGroup(
     NSessionPtr session,
@@ -1440,60 +903,27 @@ void RestClient::createGroup(
     bool open,
     const std::optional<int32_t>& maxCount,
     std::function<void(const NGroup&)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto groupData(make_shared<nakama::api::Group>());
-    RestReqContext* ctx = createReqContext(groupData.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [groupData, successCallback]() {
-        NGroup group;
-        fromProto(*groupData, group);
-        successCallback(group);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("name", name, document.GetAllocator());
-    document.AddMember("description", description, document.GetAllocator());
-    document.AddMember("avatar_url", avatarUrl, document.GetAllocator());
-    document.AddMember("lang_tag", langTag, document.GetAllocator());
-    document.AddMember("open", open, document.GetAllocator());
-    if (maxCount)
-      document.AddMember("max_count", *maxCount, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NCreateGroupRequest params;
+  params.name = name;
+  params.description = description;
+  params.avatarUrl = avatarUrl;
+  params.langTag = langTag;
+  params.open = open;
+  params.maxCount = maxCount.value_or(0);
+  send(BuildCreateGroupRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::deleteGroup(
     NSessionPtr session,
     const std::string& groupId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    sendReq(ctx, NHttpReqMethod::DEL, "/v2/group/" + encodeURIComponent(groupId), "");
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NDeleteGroupRequest params;
+  params.groupId = groupId;
+  send(BuildDeleteGroupRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::addGroupUsers(
@@ -1501,26 +931,12 @@ void RestClient::addGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("user_ids", id);
-    }
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group/" + encodeURIComponent(groupId) + "/add", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NAddGroupUsersRequest params;
+  params.groupId = groupId;
+  params.userIds = ids;
+  send(BuildAddGroupUsersRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::listGroupUsers(
@@ -1530,36 +946,15 @@ void RestClient::listGroupUsers(
     const std::optional<NGroupUserListGroupUserState>& state,
     const std::string& cursor,
     std::function<void(NGroupUserListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto groupData(make_shared<nakama::api::GroupUserList>());
-    RestReqContext* ctx = createReqContext(groupData.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [groupData, successCallback]() {
-        NGroupUserListPtr users(new NGroupUserList());
-        fromProto(*groupData, *users);
-        successCallback(users);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (state)
-      args.emplace("state", std::to_string((int32_t)*state));
-    if (!cursor.empty())
-      args.emplace("cursor", encodeURIComponent(cursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/group/" + encodeURIComponent(groupId) + "/user", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListGroupUsersRequest params;
+  params.groupId = groupId;
+  params.limit = limit;
+  if (state)
+    params.state = static_cast<int32_t>(*state);
+  params.cursor = cursor;
+  send(BuildListGroupUsersRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::kickGroupUsers(
@@ -1567,26 +962,12 @@ void RestClient::kickGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("user_ids", id);
-    }
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group/" + encodeURIComponent(groupId) + "/kick", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NKickGroupUsersRequest params;
+  params.groupId = groupId;
+  params.userIds = ids;
+  send(BuildKickGroupUsersRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::banGroupUsers(
@@ -1594,64 +975,34 @@ void RestClient::banGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("user_ids", id);
-    }
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group/" + encodeURIComponent(groupId) + "/ban", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NBanGroupUsersRequest params;
+  params.groupId = groupId;
+  params.userIds = ids;
+  send(BuildBanGroupUsersRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::joinGroup(
     NSessionPtr session,
     const std::string& groupId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group/" + encodeURIComponent(groupId) + "/join", "");
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NJoinGroupRequest params;
+  params.groupId = groupId;
+  send(BuildJoinGroupRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::leaveGroup(
     NSessionPtr session,
     const std::string& groupId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group/" + encodeURIComponent(groupId) + "/leave", "");
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLeaveGroupRequest params;
+  params.groupId = groupId;
+  send(BuildLeaveGroupRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::listGroups(
@@ -1660,36 +1011,14 @@ void RestClient::listGroups(
     int32_t limit,
     const std::string& cursor,
     std::function<void(NGroupListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto groupData(make_shared<nakama::api::GroupList>());
-    RestReqContext* ctx = createReqContext(groupData.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [groupData, successCallback]() {
-        NGroupListPtr groups(new NGroupList());
-        fromProto(*groupData, *groups);
-        successCallback(groups);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (!name.empty())
-      args.emplace("name", name);
-    if (!cursor.empty())
-      args.emplace("cursor", encodeURIComponent(cursor));
-    if (limit > 0)
-      args.emplace("limit", std::to_string(limit));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/group", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListGroupsRequest params;
+  params.name = name;
+  if (limit > 0)
+    params.limit = limit;
+  params.cursor = cursor;
+  send(BuildListGroupsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::listUserGroups(
@@ -1698,18 +1027,11 @@ void RestClient::listUserGroups(
     const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  if (session) {
-    listUserGroups(session, session->getUserId(), limit, state, cursor, successCallback, errorCallback);
-  } else {
-    NError error("No session", ErrorCode::InvalidArgument);
-
-    NLOG_ERROR(toString(error));
-
-    if (errorCallback) {
-      errorCallback(error);
-    }
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  listUserGroups(
+      session, session ? session->getUserId() : std::string(), limit, state, cursor, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::listUserGroups(
@@ -1719,36 +1041,15 @@ void RestClient::listUserGroups(
     const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto groupData(make_shared<nakama::api::UserGroupList>());
-    RestReqContext* ctx = createReqContext(groupData.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [groupData, successCallback]() {
-        NUserGroupListPtr groups(new NUserGroupList());
-        fromProto(*groupData, *groups);
-        successCallback(groups);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (state)
-      args.emplace("state", std::to_string((int32_t)*state));
-    if (!cursor.empty())
-      args.emplace("cursor", encodeURIComponent(cursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/user/" + encodeURIComponent(userId) + "/group", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListUserGroupsRequest params;
+  params.userId = userId;
+  params.limit = limit;
+  if (state)
+    params.state = static_cast<int32_t>(*state);
+  params.cursor = cursor;
+  send(BuildListUserGroupsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::promoteGroupUsers(
@@ -1756,26 +1057,12 @@ void RestClient::promoteGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("user_ids", id);
-    }
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group/" + encodeURIComponent(groupId) + "/promote", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NPromoteGroupUsersRequest params;
+  params.groupId = groupId;
+  params.userIds = ids;
+  send(BuildPromoteGroupUsersRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::demoteGroupUsers(
@@ -1783,26 +1070,12 @@ void RestClient::demoteGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ids) {
-      args.emplace("user_ids", id);
-    }
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/group/" + encodeURIComponent(groupId) + "/demote", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NDemoteGroupUsersRequest params;
+  params.groupId = groupId;
+  params.userIds = ids;
+  send(BuildDemoteGroupUsersRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::updateGroup(
@@ -1814,38 +1087,19 @@ void RestClient::updateGroup(
     const std::optional<std::string>& langTag,
     const std::optional<bool>& open,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("group_id", groupId, document.GetAllocator());
-    if (name)
-      document.AddMember("name", *name, document.GetAllocator());
-    if (description)
-      document.AddMember("description", *description, document.GetAllocator());
-    if (avatarUrl)
-      document.AddMember("avatar_url", *avatarUrl, document.GetAllocator());
-    if (langTag)
-      document.AddMember("lang_tag", *langTag, document.GetAllocator());
-    if (open)
-      document.AddMember("open", *open, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::PUT, "/v2/group/" + encodeURIComponent(groupId), std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NUpdateGroupRequest params;
+  params.groupId = groupId;
+  params.name = name.value_or("");
+  params.description = description.value_or("");
+  params.avatarUrl = avatarUrl.value_or("");
+  params.langTag = langTag.value_or("");
+  params.open = open;
+  send(BuildUpdateGroupRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
+
+// --- leaderboards & tournaments ------------------------------------------------------------
 
 void RestClient::listLeaderboardRecords(
     NSessionPtr session,
@@ -1854,38 +1108,16 @@ void RestClient::listLeaderboardRecords(
     const std::optional<int32_t>& limit,
     const std::optional<std::string>& cursor,
     std::function<void(NLeaderboardRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::LeaderboardRecordList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NLeaderboardRecordListPtr list(new NLeaderboardRecordList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : ownerIds) {
-      args.emplace("owner_ids", id);
-    }
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (cursor)
-      args.emplace("cursor", encodeURIComponent(*cursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/leaderboard/" + encodeURIComponent(leaderboardId), "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListLeaderboardRecordsRequest params;
+  params.leaderboardId = leaderboardId;
+  params.ownerIds = ownerIds;
+  params.limit = limit;
+  params.cursor = cursor.value_or("");
+  send(
+      BuildListLeaderboardRecordsRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::listLeaderboardRecordsAroundOwner(
@@ -1894,35 +1126,15 @@ void RestClient::listLeaderboardRecordsAroundOwner(
     const std::string& ownerId,
     const std::optional<int32_t>& limit,
     std::function<void(NLeaderboardRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::LeaderboardRecordList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NLeaderboardRecordListPtr list(new NLeaderboardRecordList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-
-    sendReq(
-        ctx, NHttpReqMethod::GET,
-        "/v2/leaderboard/" + encodeURIComponent(leaderboardId) + "/owner/" + encodeURIComponent(ownerId), "",
-        std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListLeaderboardRecordsAroundOwnerRequest params;
+  params.leaderboardId = leaderboardId;
+  params.ownerId = ownerId;
+  params.limit = limit;
+  send(
+      BuildListLeaderboardRecordsAroundOwnerRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::writeLeaderboardRecord(
@@ -1932,38 +1144,16 @@ void RestClient::writeLeaderboardRecord(
     const std::optional<std::int64_t>& subscore,
     const std::optional<std::string>& metadata,
     std::function<void(NLeaderboardRecord)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::LeaderboardRecord>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NLeaderboardRecord record;
-        fromProto(*data, record);
-        successCallback(record);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("score", std::to_string(score), document.GetAllocator());
-    if (subscore)
-      document.AddMember("subscore", std::to_string(*subscore), document.GetAllocator());
-    if (metadata)
-      document.AddMember("metadata", *metadata, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/leaderboard/" + encodeURIComponent(leaderboardId), std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NWriteLeaderboardRecordRequest params;
+  params.leaderboardId = leaderboardId;
+  params.record.score = score;
+  params.record.subscore = subscore.value_or(0);
+  params.record.metadata = metadata.value_or("");
+  send(
+      BuildWriteLeaderboardRecordRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::writeTournamentRecord(
@@ -1973,207 +1163,29 @@ void RestClient::writeTournamentRecord(
     const std::optional<std::int64_t>& subscore,
     const std::optional<std::string>& metadata,
     std::function<void(NLeaderboardRecord)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::LeaderboardRecord>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NLeaderboardRecord record;
-        fromProto(*data, record);
-        successCallback(record);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("score", std::to_string(score), document.GetAllocator());
-    if (subscore)
-      document.AddMember("subscore", std::to_string(*subscore), document.GetAllocator());
-    if (metadata)
-      document.AddMember("metadata", *metadata, document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::PUT, "/v2/tournament/" + encodeURIComponent(tournamentId), std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NWriteTournamentRecordRequest params;
+  params.tournamentId = tournamentId;
+  params.record.score = score;
+  params.record.subscore = subscore.value_or(0);
+  params.record.metadata = metadata.value_or("");
+  send(
+      BuildWriteTournamentRecordRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::deleteLeaderboardRecord(
     NSessionPtr session,
     const std::string& leaderboardId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    sendReq(ctx, NHttpReqMethod::DEL, "/v2/leaderboard/" + encodeURIComponent(leaderboardId), "");
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
-}
-
-void RestClient::listMatches(
-    NSessionPtr session,
-    const std::optional<int32_t>& min_size,
-    const std::optional<int32_t>& max_size,
-    const std::optional<int32_t>& limit,
-    const std::optional<std::string>& label,
-    const std::optional<std::string>& query,
-    const std::optional<bool>& authoritative,
-    std::function<void(NMatchListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::MatchList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NMatchListPtr match_list(new NMatchList());
-        fromProto(*data, *match_list);
-        successCallback(match_list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (min_size)
-      args.emplace("min_size", std::to_string(*min_size));
-    if (max_size)
-      args.emplace("max_size", std::to_string(*max_size));
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (label)
-      args.emplace("label", encodeURIComponent(*label));
-    if (query)
-      args.emplace("query", encodeURIComponent(*query));
-    if (authoritative)
-      AddBoolArg(args, "authoritative", *authoritative);
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/match", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
-}
-
-void RestClient::listNotifications(
-    NSessionPtr session,
-    const std::optional<int32_t>& limit,
-    const std::optional<std::string>& cacheableCursor,
-    std::function<void(NNotificationListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::NotificationList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NNotificationListPtr list(new NNotificationList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (cacheableCursor)
-      args.emplace("cursor", encodeURIComponent(*cacheableCursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/notification", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
-}
-
-void RestClient::deleteNotifications(
-    NSessionPtr session,
-    const std::vector<std::string>& notificationIds,
-    std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [successCallback]() { successCallback(); };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    for (auto& id : notificationIds) {
-      args.emplace("ids", id);
-    }
-
-    sendReq(ctx, NHttpReqMethod::DEL, "/v2/notification", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
-}
-
-void RestClient::listChannelMessages(
-    NSessionPtr session,
-    const std::string& channelId,
-    const std::optional<int32_t>& limit,
-    const std::optional<std::string>& cursor,
-    const std::optional<bool>& forward,
-    std::function<void(NChannelMessageListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::ChannelMessageList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NChannelMessageListPtr list(new NChannelMessageList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (cursor)
-      args.emplace("cursor", encodeURIComponent(*cursor));
-    if (forward)
-      AddBoolArg(args, "forward", *forward);
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/channel/" + encodeURIComponent(channelId), "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NDeleteLeaderboardRecordRequest params;
+  params.leaderboardId = leaderboardId;
+  send(
+      BuildDeleteLeaderboardRecordRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::listTournaments(
@@ -2185,42 +1197,20 @@ void RestClient::listTournaments(
     const std::optional<int32_t>& limit,
     const std::optional<std::string>& cursor,
     std::function<void(NTournamentListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  auto toInt32 = [](const std::optional<uint32_t>& value) -> std::optional<int32_t> {
+    return value ? std::optional<int32_t>(static_cast<int32_t>(*value)) : std::nullopt;
+  };
 
-    auto data(make_shared<nakama::api::TournamentList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NTournamentListPtr list(new NTournamentList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (categoryStart)
-      args.emplace("category_start", std::to_string(*categoryStart));
-    if (categoryEnd)
-      args.emplace("category_end", std::to_string(*categoryEnd));
-    if (startTime)
-      args.emplace("start_time", std::to_string(*startTime));
-    if (endTime)
-      args.emplace("end_time", std::to_string(*endTime));
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (cursor)
-      args.emplace("cursor", encodeURIComponent(*cursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/tournament", "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+  NListTournamentsRequest params;
+  params.categoryStart = toInt32(categoryStart);
+  params.categoryEnd = toInt32(categoryEnd);
+  params.startTime = toInt32(startTime);
+  params.endTime = toInt32(endTime);
+  params.limit = limit;
+  params.cursor = cursor.value_or("");
+  send(BuildListTournamentsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::listTournamentRecords(
@@ -2230,38 +1220,16 @@ void RestClient::listTournamentRecords(
     const std::optional<std::string>& cursor,
     const std::vector<std::string>& ownerIds,
     std::function<void(NTournamentRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::TournamentRecordList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NTournamentRecordListPtr list(new NTournamentRecordList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (cursor)
-      args.emplace("cursor", encodeURIComponent(*cursor));
-
-    for (auto& id : ownerIds) {
-      args.emplace("owner_ids", id);
-    }
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/tournament/" + encodeURIComponent(tournamentId), "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListTournamentRecordsRequest params;
+  params.tournamentId = tournamentId;
+  params.limit = limit;
+  params.cursor = cursor.value_or("");
+  params.ownerIds = ownerIds;
+  send(
+      BuildListTournamentRecordsRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::listTournamentRecordsAroundOwner(
@@ -2270,56 +1238,95 @@ void RestClient::listTournamentRecordsAroundOwner(
     const std::string& ownerId,
     const std::optional<int32_t>& limit,
     std::function<void(NTournamentRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::TournamentRecordList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NTournamentRecordListPtr list(new NTournamentRecordList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-
-    sendReq(
-        ctx, NHttpReqMethod::GET,
-        "/v2/tournament/" + encodeURIComponent(tournamentId) + "/owner/" + encodeURIComponent(ownerId), "",
-        std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListTournamentRecordsAroundOwnerRequest params;
+  params.tournamentId = tournamentId;
+  params.ownerId = ownerId;
+  params.limit = limit;
+  send(
+      BuildListTournamentRecordsAroundOwnerRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
 
 void RestClient::joinTournament(
     NSessionPtr session,
     const std::string& tournamentId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/tournament/" + encodeURIComponent(tournamentId) + "/join", "");
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NJoinTournamentRequest params;
+  params.tournamentId = tournamentId;
+  send(BuildJoinTournamentRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
+
+// --- matches, notifications, chat ----------------------------------------------------------
+
+void RestClient::listMatches(
+    NSessionPtr session,
+    const std::optional<int32_t>& min_size,
+    const std::optional<int32_t>& max_size,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& label,
+    const std::optional<std::string>& query,
+    const std::optional<bool>& authoritative,
+    std::function<void(NMatchListPtr)> successCallback,
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListMatchesRequest params;
+  params.minSize = min_size;
+  params.maxSize = max_size;
+  params.limit = limit;
+  params.label = label.value_or("");
+  params.query = query.value_or("");
+  params.authoritative = authoritative;
+  send(BuildListMatchesRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
+}
+
+void RestClient::listNotifications(
+    NSessionPtr session,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cacheableCursor,
+    std::function<void(NNotificationListPtr)> successCallback,
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListNotificationsRequest params;
+  params.limit = limit;
+  params.cacheableCursor = cacheableCursor.value_or("");
+  send(BuildListNotificationsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
+}
+
+void RestClient::deleteNotifications(
+    NSessionPtr session,
+    const std::vector<std::string>& notificationIds,
+    std::function<void()> successCallback,
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NDeleteNotificationsRequest params;
+  params.ids = notificationIds;
+  send(
+      BuildDeleteNotificationsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
+}
+
+void RestClient::listChannelMessages(
+    NSessionPtr session,
+    const std::string& channelId,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cursor,
+    const std::optional<bool>& forward,
+    std::function<void(NChannelMessageListPtr)> successCallback,
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListChannelMessagesRequest params;
+  params.channelId = channelId;
+  params.limit = limit;
+  params.cursor = cursor.value_or("");
+  params.forward = forward;
+  send(
+      BuildListChannelMessagesRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
+}
+
+// --- storage -------------------------------------------------------------------------------
 
 void RestClient::listStorageObjects(
     NSessionPtr session,
@@ -2327,34 +1334,13 @@ void RestClient::listStorageObjects(
     const std::optional<int32_t>& limit,
     const std::optional<std::string>& cursor,
     std::function<void(NStorageObjectListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::StorageObjectList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NStorageObjectListPtr list(new NStorageObjectList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (cursor)
-      args.emplace("cursor", encodeURIComponent(*cursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/storage/" + encodeURIComponent(collection), "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListStorageObjectsRequest params;
+  params.collection = collection;
+  params.limit = limit;
+  params.cursor = cursor.value_or("");
+  send(BuildListStorageObjectsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::listUsersStorageObjects(
@@ -2364,204 +1350,65 @@ void RestClient::listUsersStorageObjects(
     const std::optional<int32_t>& limit,
     const std::optional<std::string>& cursor,
     std::function<void(NStorageObjectListPtr)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::StorageObjectList>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NStorageObjectListPtr list(new NStorageObjectList());
-        fromProto(*data, *list);
-        successCallback(list);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-
-    args.emplace("user_id", userId);
-    if (limit)
-      args.emplace("limit", std::to_string(*limit));
-    if (cursor)
-      args.emplace("cursor", encodeURIComponent(*cursor));
-
-    sendReq(ctx, NHttpReqMethod::GET, "/v2/storage/" + encodeURIComponent(collection), "", std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NListStorageObjectsRequest params;
+  params.collection = collection;
+  params.userId = userId;
+  params.limit = limit;
+  params.cursor = cursor.value_or("");
+  send(BuildListStorageObjectsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::writeStorageObjects(
     NSessionPtr session,
     const std::vector<NWriteStorageObject>& objects,
     std::function<void(const NStorageObjectAcks&)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::StorageObjectAcks>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NStorageObjectAcks acks;
-        fromProto(*data, acks);
-        successCallback(acks);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-    rapidjson::Value jsonObjects;
-    jsonObjects.SetArray();
-
-    for (auto& obj : objects) {
-      rapidjson::Value jsonObj;
-      jsonObj.SetObject();
-
-      jsonObj.AddMember("collection", obj.collection, document.GetAllocator());
-      jsonObj.AddMember("key", obj.key, document.GetAllocator());
-      jsonObj.AddMember("value", obj.value, document.GetAllocator());
-      jsonObj.AddMember("version", obj.version, document.GetAllocator());
-
-      if (obj.permissionRead)
-        jsonObj.AddMember("permission_read", static_cast<int32_t>(*obj.permissionRead), document.GetAllocator());
-
-      if (obj.permissionWrite)
-        jsonObj.AddMember("permission_write", static_cast<int32_t>(*obj.permissionWrite), document.GetAllocator());
-
-      jsonObjects.PushBack(std::move(jsonObj), document.GetAllocator());
-    }
-
-    document.AddMember("objects", std::move(jsonObjects), document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::PUT, "/v2/storage", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NWriteStorageObjectsRequest params;
+  params.objects = objects;
+  send(
+      BuildWriteStorageObjectsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::readStorageObjects(
     NSessionPtr session,
     const std::vector<NReadStorageObjectId>& objectIds,
     std::function<void(const NStorageObjects&)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::StorageObjects>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NStorageObjects objects;
-        fromProto(*data, objects);
-        successCallback(objects);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-    rapidjson::Value jsonObjects;
-    jsonObjects.SetArray();
-
-    for (auto& obj : objectIds) {
-      rapidjson::Value jsonObj;
-      jsonObj.SetObject();
-
-      jsonObj.AddMember("collection", obj.collection, document.GetAllocator());
-      jsonObj.AddMember("key", obj.key, document.GetAllocator());
-      jsonObj.AddMember("user_id", obj.userId, document.GetAllocator());
-
-      jsonObjects.PushBack(std::move(jsonObj), document.GetAllocator());
-    }
-
-    document.AddMember("object_ids", std::move(jsonObjects), document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::POST, "/v2/storage", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NReadStorageObjectsRequest params;
+  params.objectIds = objectIds;
+  send(BuildReadStorageObjectsRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::deleteStorageObjects(
     NSessionPtr session,
     const std::vector<NDeleteStorageObjectId>& objectIds,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-
-    ctx->successCallback = successCallback;
-    ctx->errorCallback = errorCallback;
-
-    rapidjson::Document document;
-    document.SetObject();
-    rapidjson::Value jsonObjects;
-    jsonObjects.SetArray();
-
-    for (auto& obj : objectIds) {
-      rapidjson::Value jsonObj;
-      jsonObj.SetObject();
-
-      jsonObj.AddMember("collection", obj.collection, document.GetAllocator());
-      jsonObj.AddMember("key", obj.key, document.GetAllocator());
-      jsonObj.AddMember("version", obj.version, document.GetAllocator());
-
-      jsonObjects.PushBack(std::move(jsonObj), document.GetAllocator());
-    }
-
-    document.AddMember("object_ids", std::move(jsonObjects), document.GetAllocator());
-
-    string body = jsonDocToStr(document);
-
-    sendReq(ctx, NHttpReqMethod::PUT, "/v2/storage/delete", std::move(body));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NDeleteStorageObjectsRequest params;
+  params.objectIds = objectIds;
+  send(
+      BuildDeleteStorageObjectsRequest(params), RestAuth::Session, session, successCallback, errorCallback,
+      retryConfig);
 }
+
+// --- rpc -----------------------------------------------------------------------------------
 
 void RestClient::rpc(
     NSessionPtr session,
     const std::string& id,
     const std::optional<std::string>& payload,
     std::function<void(const NRpc&)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::Rpc>());
-    RestReqContext* ctx = createReqContext(data.get());
-    setSessionAuth(ctx, session);
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NRpc rpc;
-        fromProto(*data, rpc);
-        successCallback(rpc);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    sendRpc(ctx, id, payload, {});
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NRpc params;
+  params.id = id;
+  params.payload = payload.value_or("");
+  send(BuildRpcFuncRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
 void RestClient::rpc(
@@ -2569,51 +1416,13 @@ void RestClient::rpc(
     const std::string& id,
     const std::optional<std::string>& payload,
     std::function<void(const NRpc&)> successCallback,
-    ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    auto data(make_shared<nakama::api::Rpc>());
-    RestReqContext* ctx = createReqContext(data.get());
-
-    if (successCallback) {
-      ctx->successCallback = [data, successCallback]() {
-        NRpc rpc;
-        fromProto(*data, rpc);
-        successCallback(rpc);
-      };
-    }
-    ctx->errorCallback = errorCallback;
-
-    NHttpQueryArgs args;
-    args.emplace("http_key", encodeURIComponent(http_key));
-
-    sendRpc(ctx, id, payload, std::move(args));
-  } catch (exception& e) {
-    NLOG_ERROR("exception: " + string(e.what()));
-  }
-}
-
-void RestClient::sendRpc(
-    RestReqContext* ctx,
-    const std::string& id,
-    const std::optional<std::string>& payload,
-    NHttpQueryArgs&& args) {
-  string path("/v2/rpc/");
-  path.append(id);
-
-  if (payload && !payload.value().empty()) {
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-    rapidjson::Value jsonString;
-    jsonString.SetString(payload.value().c_str(), (rapidjson::SizeType)payload.value().size());
-    jsonString.Accept(writer);
-    string body = buffer.GetString();
-    sendReq(ctx, NHttpReqMethod::POST, std::move(path), std::move(body), std::move(args));
-  } else {
-    args.emplace("id", id);
-    sendReq(ctx, NHttpReqMethod::GET, std::move(path), {}, std::move(args));
-  }
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NRpc params;
+  params.id = id;
+  params.payload = payload.value_or("");
+  params.httpKey = http_key;
+  send(BuildRpcFuncRequest(params), RestAuth::None, nullptr, successCallback, errorCallback, retryConfig);
 }
 
 } // namespace Nakama

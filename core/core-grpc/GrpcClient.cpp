@@ -1,5 +1,5 @@
 /*
- * Copyright 2019 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,9 +15,9 @@
  */
 
 #include "GrpcClient.h"
-#include "NTypes.proto.gen.h"
-#include "NRtTypes.proto.gen.h"
 #include "DefaultSession.h"
+#include "NRtTypes.proto.gen.h"
+#include "NTypes.proto.gen.h"
 #include "StrUtil.h"
 #include "grpcpp/create_channel.h"
 #include "nakama-cpp/NakamaVersion.h"
@@ -43,12 +43,12 @@ GrpcClient::GrpcClient(const NClientParameters& parameters) {
 
   _port = parameters.port;
 
-  if (port == DEFAULT_PORT) {
-    port = parameters.ssl ? 443 : 7349;
-    NLOG(NLogLevel::Info, "using default port %d", port);
+  if (_port == DEFAULT_PORT) {
+    _port = parameters.ssl ? 443 : 7349;
+    NLOG(NLogLevel::Info, "using default port %d", _port);
   }
 
-  std::string target = parameters.host + ":" + std::to_string(port);
+  std::string target = parameters.host + ":" + std::to_string(_port);
 
   std::shared_ptr<grpc::ChannelCredentials> creds;
 
@@ -210,11 +210,12 @@ void GrpcClient::reqError(ReqContext* reqContext, const NError& error) {
 
 void GrpcClient::authenticateDevice(
     const std::string& id,
-    const opt::optional<std::string>& username,
-    const opt::optional<bool>& create,
+    const std::optional<std::string>& username,
+    const std::optional<bool>& create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -255,7 +256,8 @@ void GrpcClient::authenticateEmail(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -296,7 +298,8 @@ void GrpcClient::authenticateFacebook(
     bool importFriends,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -336,7 +339,8 @@ void GrpcClient::authenticateGoogle(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -380,7 +384,8 @@ void GrpcClient::authenticateGameCenter(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -429,7 +434,8 @@ void GrpcClient::authenticateApple(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -468,7 +474,8 @@ void GrpcClient::authenticateCustom(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -507,7 +514,8 @@ void GrpcClient::authenticateSteam(
     bool create,
     const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -542,8 +550,10 @@ void GrpcClient::authenticateSteam(
 
 void GrpcClient::authenticateRefresh(
     NSessionPtr session,
+    const NStringMap& vars,
     std::function<void(NSessionPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -562,6 +572,9 @@ void GrpcClient::authenticateRefresh(
   nakama::api::SessionRefreshRequest req;
 
   req.set_token(session->getRefreshToken());
+  for (const auto& var : vars) {
+    (*req.mutable_vars())[var.first] = var.second;
+  }
 
   auto responseReader = _stub->AsyncSessionRefresh(&ctx->context, req, &_cq);
   responseReader->Finish(&(*sessionData), &ctx->status, (void*)ctx);
@@ -570,9 +583,10 @@ void GrpcClient::authenticateRefresh(
 void GrpcClient::linkFacebook(
     NSessionPtr session,
     const std::string& accessToken,
-    const opt::optional<bool>& importFriends,
+    const std::optional<bool>& importFriends,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -597,7 +611,8 @@ void GrpcClient::linkEmail(
     const std::string& email,
     const std::string& password,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -620,7 +635,8 @@ void GrpcClient::linkDevice(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -642,7 +658,8 @@ void GrpcClient::linkGoogle(
     NSessionPtr session,
     const std::string& accessToken,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -651,9 +668,9 @@ void GrpcClient::linkGoogle(
   ctx->successCallback = successCallback;
   ctx->errorCallback = errorCallback;
 
-  nakama::api::AccountGoogle req;
+  nakama::api::LinkGoogleRequest req;
 
-  req.set_token(accessToken);
+  req.mutable_account()->set_token(accessToken);
 
   auto responseReader = _stub->AsyncLinkGoogle(&ctx->context, req, &_cq);
 
@@ -669,7 +686,8 @@ void GrpcClient::linkGameCenter(
     const std::string& signature,
     const std::string& publicKeyUrl,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -696,7 +714,8 @@ void GrpcClient::linkApple(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -705,9 +724,9 @@ void GrpcClient::linkApple(
   ctx->successCallback = successCallback;
   ctx->errorCallback = errorCallback;
 
-  nakama::api::AccountApple req;
+  nakama::api::LinkAppleRequest req;
 
-  req.set_token(token);
+  req.mutable_account()->set_token(token);
 
   auto responseReader = _stub->AsyncLinkApple(&ctx->context, req, &_cq);
 
@@ -718,7 +737,8 @@ void GrpcClient::linkSteam(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -740,7 +760,8 @@ void GrpcClient::linkCustom(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -762,7 +783,8 @@ void GrpcClient::unlinkFacebook(
     NSessionPtr session,
     const std::string& accessToken,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -785,7 +807,8 @@ void GrpcClient::unlinkEmail(
     const std::string& email,
     const std::string& password,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -808,7 +831,8 @@ void GrpcClient::unlinkGoogle(
     NSessionPtr session,
     const std::string& accessToken,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -835,7 +859,8 @@ void GrpcClient::unlinkGameCenter(
     const std::string& signature,
     const std::string& publicKeyUrl,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -862,7 +887,8 @@ void GrpcClient::unlinkApple(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -884,7 +910,8 @@ void GrpcClient::unlinkSteam(
     NSessionPtr session,
     const std::string& token,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -906,7 +933,8 @@ void GrpcClient::unlinkDevice(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -928,7 +956,8 @@ void GrpcClient::unlinkCustom(
     NSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -949,9 +978,10 @@ void GrpcClient::unlinkCustom(
 void GrpcClient::importFacebookFriends(
     NSessionPtr session,
     const std::string& token,
-    const opt::optional<bool>& reset,
+    const std::optional<bool>& reset,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -974,7 +1004,8 @@ void GrpcClient::importFacebookFriends(
 void GrpcClient::getAccount(
     NSessionPtr session,
     std::function<void(const NAccount&)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -997,14 +1028,15 @@ void GrpcClient::getAccount(
 
 void GrpcClient::updateAccount(
     NSessionPtr session,
-    const opt::optional<std::string>& username,
-    const opt::optional<std::string>& displayName,
-    const opt::optional<std::string>& avatarUrl,
-    const opt::optional<std::string>& langTag,
-    const opt::optional<std::string>& location,
-    const opt::optional<std::string>& timezone,
+    const std::optional<std::string>& username,
+    const std::optional<std::string>& displayName,
+    const std::optional<std::string>& avatarUrl,
+    const std::optional<std::string>& langTag,
+    const std::optional<std::string>& location,
+    const std::optional<std::string>& timezone,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1039,7 +1071,8 @@ void GrpcClient::getUsers(
     const std::vector<std::string>& usernames,
     const std::vector<std::string>& facebookIds,
     std::function<void(const NUsers&)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1049,7 +1082,7 @@ void GrpcClient::getUsers(
   if (successCallback) {
     ctx->successCallback = [usersData, successCallback]() {
       NUsers users;
-      fromProto(*usersData, *users);
+      fromProto(*usersData, users);
       successCallback(users);
     };
   }
@@ -1079,7 +1112,8 @@ void GrpcClient::addFriends(
     const std::vector<std::string>& ids,
     const std::vector<std::string>& usernames,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1108,7 +1142,8 @@ void GrpcClient::deleteFriends(
     const std::vector<std::string>& ids,
     const std::vector<std::string>& usernames,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1137,7 +1172,8 @@ void GrpcClient::blockFriends(
     const std::vector<std::string>& ids,
     const std::vector<std::string>& usernames,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1163,11 +1199,12 @@ void GrpcClient::blockFriends(
 
 void GrpcClient::listFriends(
     NSessionPtr session,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<NFriendState>& state,
+    const std::optional<int32_t>& limit,
+    const std::optional<NFriendState>& state,
     const std::string& cursor,
     std::function<void(NFriendListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1204,9 +1241,10 @@ void GrpcClient::createGroup(
     const std::string& avatarUrl,
     const std::string& langTag,
     bool open,
-    const opt::optional<int32_t>& maxCount,
+    const std::optional<int32_t>& maxCount,
     std::function<void(const NGroup&)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1244,7 +1282,8 @@ void GrpcClient::deleteGroup(
     NSessionPtr session,
     const std::string& groupId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1267,7 +1306,8 @@ void GrpcClient::addGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1292,11 +1332,12 @@ void GrpcClient::addGroupUsers(
 void GrpcClient::listGroupUsers(
     NSessionPtr session,
     const std::string& groupId,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<NGroupUserListGroupUserState>& state,
+    const std::optional<int32_t>& limit,
+    const std::optional<NGroupUserListGroupUserState>& state,
     const std::string& cursor,
     std::function<void(NGroupUserListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1332,7 +1373,8 @@ void GrpcClient::kickGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1358,7 +1400,8 @@ void GrpcClient::joinGroup(
     NSessionPtr session,
     const std::string& groupId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1380,7 +1423,8 @@ void GrpcClient::leaveGroup(
     NSessionPtr session,
     const std::string& groupId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1404,7 +1448,8 @@ void GrpcClient::listGroups(
     int32_t limit,
     const std::string& cursor,
     std::function<void(NGroupListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1437,11 +1482,12 @@ void GrpcClient::listGroups(
 
 void GrpcClient::listUserGroups(
     NSessionPtr session,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<NUserGroupListUserGroupState>& state,
+    const std::optional<int32_t>& limit,
+    const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   if (session) {
     listUserGroups(session, session->getUserId(), limit, state, cursor, successCallback, errorCallback);
   } else {
@@ -1458,11 +1504,12 @@ void GrpcClient::listUserGroups(
 void GrpcClient::listUserGroups(
     NSessionPtr session,
     const std::string& userId,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<NUserGroupListUserGroupState>& state,
+    const std::optional<int32_t>& limit,
+    const std::optional<NUserGroupListUserGroupState>& state,
     const std::string& cursor,
     std::function<void(NUserGroupListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1498,7 +1545,8 @@ void GrpcClient::promoteGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1525,7 +1573,8 @@ void GrpcClient::demoteGroupUsers(
     const std::string& groupId,
     const std::vector<std::string>& ids,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1550,13 +1599,14 @@ void GrpcClient::demoteGroupUsers(
 void GrpcClient::updateGroup(
     NSessionPtr session,
     const std::string& groupId,
-    const opt::optional<std::string>& name,
-    const opt::optional<std::string>& description,
-    const opt::optional<std::string>& avatarUrl,
-    const opt::optional<std::string>& langTag,
-    const opt::optional<bool>& open,
+    const std::optional<std::string>& name,
+    const std::optional<std::string>& description,
+    const std::optional<std::string>& avatarUrl,
+    const std::optional<std::string>& langTag,
+    const std::optional<bool>& open,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1589,10 +1639,11 @@ void GrpcClient::listLeaderboardRecords(
     NSessionPtr session,
     const std::string& leaderboardId,
     const std::vector<std::string>& ownerIds,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& cursor,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cursor,
     std::function<void(NLeaderboardRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1630,9 +1681,10 @@ void GrpcClient::listLeaderboardRecordsAroundOwner(
     NSessionPtr session,
     const std::string& leaderboardId,
     const std::string& ownerId,
-    const opt::optional<int32_t>& limit,
+    const std::optional<int32_t>& limit,
     std::function<void(NLeaderboardRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1665,10 +1717,11 @@ void GrpcClient::writeLeaderboardRecord(
     NSessionPtr session,
     const std::string& leaderboardId,
     std::int64_t score,
-    const opt::optional<std::int64_t>& subscore,
-    const opt::optional<std::string>& metadata,
+    const std::optional<std::int64_t>& subscore,
+    const std::optional<std::string>& metadata,
     std::function<void(NLeaderboardRecord)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1702,10 +1755,11 @@ void GrpcClient::writeTournamentRecord(
     NSessionPtr session,
     const std::string& tournamentId,
     std::int64_t score,
-    const opt::optional<std::int64_t>& subscore,
-    const opt::optional<std::string>& metadata,
+    const std::optional<std::int64_t>& subscore,
+    const std::optional<std::string>& metadata,
     std::function<void(NLeaderboardRecord)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1739,7 +1793,8 @@ void GrpcClient::deleteLeaderboardRecord(
     NSessionPtr session,
     const std::string& leaderboardId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1759,14 +1814,15 @@ void GrpcClient::deleteLeaderboardRecord(
 
 void GrpcClient::listMatches(
     NSessionPtr session,
-    const opt::optional<int32_t>& min_size,
-    const opt::optional<int32_t>& max_size,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& label,
-    const opt::optional<std::string>& query,
-    const opt::optional<bool>& authoritative,
+    const std::optional<int32_t>& min_size,
+    const std::optional<int32_t>& max_size,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& label,
+    const std::optional<std::string>& query,
+    const std::optional<bool>& authoritative,
     std::function<void(NMatchListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1804,10 +1860,11 @@ void GrpcClient::listMatches(
 
 void GrpcClient::listNotifications(
     NSessionPtr session,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& cacheableCursor,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cacheableCursor,
     std::function<void(NNotificationListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1839,7 +1896,8 @@ void GrpcClient::deleteNotifications(
     NSessionPtr session,
     const std::vector<std::string>& notificationIds,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1862,11 +1920,12 @@ void GrpcClient::deleteNotifications(
 void GrpcClient::listChannelMessages(
     NSessionPtr session,
     const std::string& channelId,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& cursor,
-    const opt::optional<bool>& forward,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cursor,
+    const std::optional<bool>& forward,
     std::function<void(NChannelMessageListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1899,14 +1958,15 @@ void GrpcClient::listChannelMessages(
 
 void GrpcClient::listTournaments(
     NSessionPtr session,
-    const opt::optional<uint32_t>& categoryStart,
-    const opt::optional<uint32_t>& categoryEnd,
-    const opt::optional<uint32_t>& startTime,
-    const opt::optional<uint32_t>& endTime,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& cursor,
+    const std::optional<uint32_t>& categoryStart,
+    const std::optional<uint32_t>& categoryEnd,
+    const std::optional<uint32_t>& startTime,
+    const std::optional<uint32_t>& endTime,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cursor,
     std::function<void(NTournamentListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1945,11 +2005,12 @@ void GrpcClient::listTournaments(
 void GrpcClient::listTournamentRecords(
     NSessionPtr session,
     const std::string& tournamentId,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& cursor,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cursor,
     const std::vector<std::string>& ownerIds,
     std::function<void(NTournamentRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -1987,9 +2048,10 @@ void GrpcClient::listTournamentRecordsAroundOwner(
     NSessionPtr session,
     const std::string& tournamentId,
     const std::string& ownerId,
-    const opt::optional<int32_t>& limit,
+    const std::optional<int32_t>& limit,
     std::function<void(NTournamentRecordListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2022,7 +2084,8 @@ void GrpcClient::joinTournament(
     NSessionPtr session,
     const std::string& tournamentId,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2043,10 +2106,11 @@ void GrpcClient::joinTournament(
 void GrpcClient::listStorageObjects(
     NSessionPtr session,
     const std::string& collection,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& cursor,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cursor,
     std::function<void(NStorageObjectListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2080,10 +2144,11 @@ void GrpcClient::listUsersStorageObjects(
     NSessionPtr session,
     const std::string& collection,
     const std::string& userId,
-    const opt::optional<int32_t>& limit,
-    const opt::optional<std::string>& cursor,
+    const std::optional<int32_t>& limit,
+    const std::optional<std::string>& cursor,
     std::function<void(NStorageObjectListPtr)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2118,7 +2183,8 @@ void GrpcClient::writeStorageObjects(
     NSessionPtr session,
     const std::vector<NWriteStorageObject>& objects,
     std::function<void(const NStorageObjectAcks&)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2160,7 +2226,8 @@ void GrpcClient::readStorageObjects(
     NSessionPtr session,
     const std::vector<NReadStorageObjectId>& objectIds,
     std::function<void(const NStorageObjects&)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2195,7 +2262,8 @@ void GrpcClient::deleteStorageObjects(
     NSessionPtr session,
     const std::vector<NDeleteStorageObjectId>& objectIds,
     std::function<void()> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2222,9 +2290,10 @@ void GrpcClient::deleteStorageObjects(
 void GrpcClient::rpc(
     NSessionPtr session,
     const std::string& id,
-    const opt::optional<std::string>& payload,
+    const std::optional<std::string>& payload,
     std::function<void(const NRpc&)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2255,9 +2324,10 @@ void GrpcClient::rpc(
 void GrpcClient::rpc(
     const std::string& http_key,
     const std::string& id,
-    const opt::optional<std::string>& payload,
+    const std::optional<std::string>& payload,
     std::function<void(const NRpc&)> successCallback,
-    ErrorCallback errorCallback) {
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
   NLOG_INFO("...");
 
   ReqContext* ctx = createReqContext();
@@ -2283,6 +2353,77 @@ void GrpcClient::rpc(
   auto responseReader = _stub->AsyncRpcFunc(&ctx->context, req, &_cq);
 
   responseReader->Finish(&(*data), &ctx->status, (void*)ctx);
+}
+
+void GrpcClient::banGroupUsers(
+    NSessionPtr session,
+    const std::string& groupId,
+    const std::vector<std::string>& ids,
+    std::function<void()> successCallback,
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLOG_INFO("...");
+
+  ReqContext* ctx = createReqContext();
+  setSessionAuth(ctx, session);
+
+  ctx->successCallback = successCallback;
+  ctx->errorCallback = errorCallback;
+
+  nakama::api::BanGroupUsersRequest req;
+
+  req.set_group_id(groupId);
+
+  for (auto& id : ids) {
+    req.add_user_ids(id);
+  }
+
+  auto responseReader = _stub->AsyncBanGroupUsers(&ctx->context, req, &_cq);
+
+  responseReader->Finish(&_emptyData, &ctx->status, (void*)ctx);
+}
+
+void GrpcClient::deleteAccount(
+    NSessionPtr session,
+    std::function<void()> successCallback,
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLOG_INFO("...");
+
+  ReqContext* ctx = createReqContext();
+  setSessionAuth(ctx, session);
+
+  ctx->successCallback = successCallback;
+  ctx->errorCallback = errorCallback;
+
+  google::protobuf::Empty req;
+
+  auto responseReader = _stub->AsyncDeleteAccount(&ctx->context, req, &_cq);
+
+  responseReader->Finish(&_emptyData, &ctx->status, (void*)ctx);
+}
+
+void GrpcClient::sessionLogout(
+    NSessionPtr session,
+    std::function<void()> successCallback,
+    ErrorCallback errorCallback,
+    const NRetryConfig& retryConfig) {
+  NLOG_INFO("...");
+
+  ReqContext* ctx = createReqContext();
+  setSessionAuth(ctx, session);
+
+  ctx->successCallback = successCallback;
+  ctx->errorCallback = errorCallback;
+
+  nakama::api::SessionLogoutRequest req;
+
+  req.set_token(session->getAuthToken());
+  req.set_refresh_token(session->getRefreshToken());
+
+  auto responseReader = _stub->AsyncSessionLogout(&ctx->context, req, &_cq);
+
+  responseReader->Finish(&_emptyData, &ctx->status, (void*)ctx);
 }
 
 } // namespace Nakama

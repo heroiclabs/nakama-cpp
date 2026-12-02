@@ -1,5 +1,5 @@
 /*
- * Copyright 2024 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -16,20 +16,17 @@
 
 #pragma once
 
-#include <set>
+#include <chrono>
+#include <functional>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
 
-#include "InternalLowLevelSatoriAPI.h"
 #include "SatoriBaseClient.h"
 #include "nakama-cpp/log/NLogger.h"
 
 namespace Satori {
-struct RestReqContext {
-  std::string auth;
-  std::function<void()> successCallback;
-  Nakama::ErrorCallback errorCallback;
-  std::shared_ptr<SFromJsonInterface> data = nullptr;
-};
-
 class SatoriRestClient : public SatoriBaseClient {
 public:
   explicit SatoriRestClient(const Nakama::NClientParameters& parameters, Nakama::NHttpTransportPtr httpClient);
@@ -42,73 +39,88 @@ public:
       const std::unordered_map<std::string, std::string>& defaultProperties,
       const std::unordered_map<std::string, std::string>& customProperties,
       std::function<void(SSessionPtr)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void authenticateRefresh(
       SSessionPtr session,
       std::function<void(SSessionPtr)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void authenticateLogout(
       SSessionPtr session,
       std::function<void()> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
-  void deleteIdentity(SSessionPtr session, std::function<void()> successCallback, Nakama::ErrorCallback errorCallback)
-      override;
+  void deleteIdentity(
+      SSessionPtr session,
+      std::function<void()> successCallback,
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void postEvent(
       SSessionPtr session,
       const std::vector<SEvent>& events,
       std::function<void()> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void serverEvent(
       const std::vector<SEvent>& events,
       std::function<void()> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void getExperiments(
       SSessionPtr session,
       const SGetExperimentsRequest& request,
       std::function<void(SExperimentList)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void getFlags(
-      const std::string& httpKey,
+      const std::string& apiKey,
       const SGetFlagsRequest& request,
       std::function<void(SFlagList)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void getFlags(
       SSessionPtr session,
       const SGetFlagsRequest& request,
       std::function<void(SFlagList)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void getFlagOverrides(
-      const std::string& httpKey,
+      const std::string& apiKey,
       const SGetFlagsRequest& request,
       std::function<void(SFlagOverrideList)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void getFlagOverrides(
       SSessionPtr session,
       const SGetFlagsRequest& request,
       std::function<void(SFlagOverrideList)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void getLiveEvents(
       SSessionPtr session,
       const SGetLiveEventsRequest& request,
       std::function<void(SLiveEventList)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void joinLiveEvent(
       SSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback = nullptr,
-      Nakama::ErrorCallback errorCallback = nullptr) override;
+      Nakama::ErrorCallback errorCallback = nullptr,
+      const SRetryConfig& retryConfig = {}) override;
 
   void identify(
       SSessionPtr session,
@@ -116,12 +128,14 @@ public:
       const std::unordered_map<std::string, std::string>& defaultProperties,
       const std::unordered_map<std::string, std::string>& customProperties,
       std::function<void(SSessionPtr)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void listIdentityProperties(
       SSessionPtr session,
       std::function<void(SProperties)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void updateProperties(
       SSessionPtr session,
@@ -129,7 +143,8 @@ public:
       const std::unordered_map<std::string, std::string>& customProperties,
       const bool recompute,
       std::function<void()> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void getMessages(
       SSessionPtr session,
@@ -137,39 +152,80 @@ public:
       bool forward,
       const std::string& cursor,
       std::function<void(SGetMessageListResponse)> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void updateMessage(
       SSessionPtr session,
       const std::string& messageId,
-      const Nakama::NTimestamp readTime,
-      const Nakama::NTimestamp consumeTime,
+      const int64_t readTime,
+      const int64_t consumeTime,
       std::function<void()> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
   void deleteMessage(
       SSessionPtr session,
       const std::string& messageId,
       std::function<void()> successCallback,
-      Nakama::ErrorCallback errorCallback) override;
+      Nakama::ErrorCallback errorCallback,
+      const SRetryConfig& retryConfig = {}) override;
 
 private:
-  RestReqContext* createReqContext(std::shared_ptr<SFromJsonInterface> data);
-  void setBasicAuth(RestReqContext* ctx);
-  void setSessionAuth(RestReqContext* ctx, const SSessionPtr session);
-  // Takes ownership of ctx pointer
-  void sendReq(
-      RestReqContext* ctx,
-      Nakama::NHttpReqMethod method,
-      std::string&& path,
-      std::string&& body,
-      Nakama::NHttpQueryArgs&& args = Nakama::NHttpQueryArgs());
+  enum class RestAuth { None, Basic, Session, ApiKey };
 
-  // Does not take ownership of ctx pointer
-  void reqError(RestReqContext* ctx, const Nakama::NError& error) const;
+  // One logical request: survives retries and an automatic session refresh.
+  struct RestRequest {
+    SApiRequest api;
+    RestAuth auth = RestAuth::None;
+    SSessionPtr session;                               // replaced by the refreshed copy, never mutated
+    std::string apiKey;                                // API key for RestAuth::ApiKey
+    std::function<bool(const std::string&)> onSuccess; // returns false if the body could not be parsed
+    Nakama::ErrorCallback onError;
+    SRetryConfig config;
+    int32_t attempt = 0;
+    std::chrono::steady_clock::time_point deadline;
+  };
+  using RestRequestPtr = std::shared_ptr<RestRequest>;
+
+  struct PendingRetry {
+    std::chrono::steady_clock::time_point due;
+    RestRequestPtr request;
+  };
+
+  template <class T>
+  void send(
+      SApiRequest api,
+      RestAuth auth,
+      SSessionPtr session,
+      std::string apiKey,
+      std::function<void(T)> callback,
+      Nakama::ErrorCallback onError,
+      const SRetryConfig& retryConfig);
+  void send(
+      SApiRequest api,
+      RestAuth auth,
+      SSessionPtr session,
+      std::string apiKey,
+      std::function<void()> callback,
+      Nakama::ErrorCallback onError,
+      const SRetryConfig& retryConfig);
+  void sendInternal(
+      SApiRequest api,
+      RestAuth auth,
+      SSessionPtr session,
+      std::string apiKey,
+      std::function<bool(const std::string&)> onSuccess,
+      Nakama::ErrorCallback onError,
+      const SRetryConfig& retryConfig);
+  void dispatch(const RestRequestPtr& request);
+  void sendHttp(const RestRequestPtr& request);
+  void onHttpResponse(const RestRequestPtr& request, const Nakama::NHttpResponsePtr& response);
+  void fail(const RestRequestPtr& request, const Nakama::NError& error);
 
 private:
-  std::set<RestReqContext*> _reqContexts;
   Nakama::NHttpTransportPtr _httpClient;
+  std::vector<PendingRetry> _pendingRetries;
+  std::mt19937 _random{std::random_device{}()};
 };
 } // namespace Satori

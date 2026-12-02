@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <future>
 #include <memory>
@@ -25,13 +26,44 @@
 #include <nakama-cpp/NError.h>
 #include <nakama-cpp/NExport.h>
 #include <nakama-cpp/NSessionInterface.h>
-#include <nakama-cpp/NTypes.h>
 #include <nakama-cpp/NTypes.gen.h>
+#include <nakama-cpp/NTypes.h>
 #include <nakama-cpp/realtime/NRtClientInterface.h>
 
 NAKAMA_NAMESPACE_BEGIN
 
 using ErrorCallback = std::function<void(const NError&)>;
+
+struct NRetryConfig {
+  /**
+   * No retry is made after this time after the request was first sent.
+   */
+  static constexpr std::chrono::seconds MAX_TOTAL_RETRY_TIME{60};
+
+  /**
+   * A session is refreshed before a request when it expires within this time.
+   */
+  static constexpr std::chrono::seconds SESSION_REFRESH_BUFFER{300};
+
+  /**
+   * Maximum number of retries after a transient error (connection error or HTTP 5xx).
+   * Regardless of this value, we stop retrying after MAX_TOTAL_RETRY_TIME.
+   */
+  int32_t maxRetries = 4;
+
+  /**
+   * Base delay in milliseconds. Retry n waits a random time in [0, baseDelayMs * 2^n]
+   * (exponential backoff with full jitter).
+   */
+  int32_t baseDelayMs = 500;
+
+  /**
+   * Called with the new session after an automatic refresh. A session is refreshed before a request when it
+   * expires within `SESSION_REFRESH_BUFFER`.
+   * The session passed to the request is not modified; Store the new one to use it for subsequent requests.
+   */
+  std::function<void(NSessionPtr)> onSessionRefreshed;
+};
 
 /**
  * A client interface to interact with Nakama server.
@@ -100,6 +132,7 @@ public:
    * @param username A username used to create the user. Defaults to empty string.
    * @param create True if the user should be created when authenticated. Defaults to false.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateDevice(
       const std::string& id,
@@ -107,7 +140,8 @@ public:
       const std::optional<bool>& create = std::nullopt,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with an email and password.
@@ -117,6 +151,7 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateEmail(
       const std::string& email,
@@ -125,7 +160,8 @@ public:
       bool create = false,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a Facebook auth token.
@@ -135,6 +171,7 @@ public:
    * @param create True if the user should be created when authenticated.
    * @param importFriends True if the Facebook friends should be imported.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateFacebook(
       const std::string& accessToken,
@@ -143,7 +180,8 @@ public:
       bool importFriends = false,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a Google auth token.
@@ -152,6 +190,7 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateGoogle(
       const std::string& accessToken,
@@ -159,7 +198,8 @@ public:
       bool create = false,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with Apple Game Center.
@@ -173,6 +213,7 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateGameCenter(
       const std::string& playerId,
@@ -185,7 +226,8 @@ public:
       bool create = false,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with Apple Sign In.
@@ -194,6 +236,7 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateApple(
       const std::string& token,
@@ -201,7 +244,8 @@ public:
       bool create = false,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a custom id.
@@ -210,6 +254,7 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateCustom(
       const std::string& id,
@@ -217,7 +262,8 @@ public:
       bool create = false,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a Steam auth token.
@@ -226,6 +272,7 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void authenticateSteam(
       const std::string& token,
@@ -233,26 +280,31 @@ public:
       bool create = false,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Refresh a user's session using a refresh token retrieved from a previous authentication request.
    * @param session The session of the user.
-   **/
+   *   * @param retryConfig Retry and session auto-refresh behaviour for this request.
+   */
   virtual void authenticateRefresh(
       NSessionPtr session,
       const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Log out a session, invalidate a refresh token, or log out all sessions/refresh tokens for a user.
    * @param session The session of the user to log out.
-   **/
+   *   * @param retryConfig Retry and session auto-refresh behaviour for this request.
+   */
   virtual void sessionLogout(
       NSessionPtr session,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Facebook profile to a user account.
@@ -260,13 +312,15 @@ public:
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Facebook SDK.
    * @param importFriends True if the Facebook friends should be imported.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkFacebook(
       NSessionPtr session,
       const std::string& accessToken,
       const std::optional<bool>& importFriends = std::nullopt,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link an email with password to the user account owned by the session.
@@ -274,37 +328,43 @@ public:
    * @param session The session of the user.
    * @param email The email address of the user.
    * @param password The password for the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkEmail(
       NSessionPtr session,
       const std::string& email,
       const std::string& password,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a device id to the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A device identifier usually obtained from a platform API.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkDevice(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Google profile to a user account.
    *
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Google SDK.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkGoogle(
       NSessionPtr session,
       const std::string& accessToken,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Game Center profile to a user account.
@@ -316,6 +376,7 @@ public:
    * @param salt A random <c>NSString</c> used to compute the hash and keep it randomized.
    * @param signature The verification signature data generated.
    * @param publicKeyUrl The URL for the public encryption key.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkGameCenter(
       NSessionPtr session,
@@ -326,55 +387,64 @@ public:
       const std::string& signature,
       const std::string& publicKeyUrl,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link an Apple ID to the social profiles on the current user's account.
    *
    * @param session The session of the user.
    * @param token The ID token received from Apple.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkApple(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Steam profile to a user account.
    *
    * @param session The session of the user.
    * @param token An authentication token from the Steam network.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkSteam(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a custom id to the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A custom identifier usually obtained from an external authentication service.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void linkCustom(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Facebook profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Facebook SDK.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkFacebook(
       NSessionPtr session,
       const std::string& accessToken,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink an email with password from the user account owned by the session.
@@ -382,25 +452,29 @@ public:
    * @param session The session of the user.
    * @param email The email address of the user.
    * @param password The password for the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkEmail(
       NSessionPtr session,
       const std::string& email,
       const std::string& password,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Google profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Google SDK.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkGoogle(
       NSessionPtr session,
       const std::string& accessToken,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Game Center profile from the user account owned by the session.
@@ -412,6 +486,7 @@ public:
    * @param salt A random <c>NSString</c> used to compute the hash and keep it randomized.
    * @param signature The verification signature data generated.
    * @param publicKeyUrl The URL for the public encryption key.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkGameCenter(
       NSessionPtr session,
@@ -422,55 +497,64 @@ public:
       const std::string& signature,
       const std::string& publicKeyUrl,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Apple profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param token An Apple authentication token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkApple(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Steam profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param token An authentication token from the Steam network.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkSteam(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a device id from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A device identifier usually obtained from a platform API.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkDevice(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a custom id from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A custom identifier usually obtained from an external authentication service.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void unlinkCustom(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Import Facebook friends and add them to the user's account.
@@ -481,33 +565,39 @@ public:
    * @param session The session of the user.
    * @param token An OAuth access token from the Facebook SDK.
    * @param reset True if the Facebook friend import for the user should be reset.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void importFacebookFriends(
       NSessionPtr session,
       const std::string& token,
       const std::optional<bool>& reset = std::nullopt,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Fetch the user account owned by the session.
    *
    * @param session The session of the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void getAccount(
       NSessionPtr session,
       std::function<void(const NAccount&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete the user account owned by the session.
    *
    * @param session The session of the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void deleteAccount(
       NSessionPtr session,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Update the current user's account on the server.
@@ -519,6 +609,7 @@ public:
    * @param langTag A new language tag in BCP-47 format for the user.
    * @param location A new location for the user.
    * @param timezone New timezone information for the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void updateAccount(
       NSessionPtr session,
@@ -529,7 +620,8 @@ public:
       const std::optional<std::string>& location = std::nullopt,
       const std::optional<std::string>& timezone = std::nullopt,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Fetch one or more users by id, usernames, and Facebook ids.
@@ -538,6 +630,7 @@ public:
    * @param ids List of user IDs.
    * @param usernames List of usernames.
    * @param facebookIds List of Facebook IDs.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void getUsers(
       NSessionPtr session,
@@ -545,7 +638,8 @@ public:
       const std::vector<std::string>& usernames = {},
       const std::vector<std::string>& facebookIds = {},
       std::function<void(const NUsers&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Add one or more friends by id.
@@ -553,13 +647,15 @@ public:
    * @param session The session of the user.
    * @param ids The ids of the users to add or invite as friends.
    * @param usernames The usernames of the users to add as friends.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void addFriends(
       NSessionPtr session,
       const std::vector<std::string>& ids,
       const std::vector<std::string>& usernames = {},
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete one more or users by id or username from friends.
@@ -567,13 +663,15 @@ public:
    * @param session The session of the user.
    * @param ids the user ids to remove as friends.
    * @param usernames The usernames to remove as friends.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void deleteFriends(
       NSessionPtr session,
       const std::vector<std::string>& ids,
       const std::vector<std::string>& usernames = {},
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Block one or more friends by id.
@@ -581,13 +679,15 @@ public:
    * @param session The session of the user.
    * @param ids The ids of the users to block.
    * @param usernames The usernames of the users to block.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void blockFriends(
       NSessionPtr session,
       const std::vector<std::string>& ids,
       const std::vector<std::string>& usernames = {},
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List of friends of the current user.
@@ -596,6 +696,7 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The friend state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listFriends(
       NSessionPtr session,
@@ -603,7 +704,8 @@ public:
       const std::optional<NFriendState>& state,
       const std::string& cursor = "",
       std::function<void(NFriendListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Create a group.
@@ -615,6 +717,7 @@ public:
    * @param langTag A language tag in BCP-47 format for the group.
    * @param open True if the group should have open membership.
    * @param maxCount Maximum number of group members.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void createGroup(
       NSessionPtr session,
@@ -625,19 +728,22 @@ public:
       bool open = false,
       const std::optional<int32_t>& maxCount = {},
       std::function<void(const NGroup&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete a group by id.
    *
    * @param session The session of the user.
    * @param groupId The group id to to remove.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void deleteGroup(
       NSessionPtr session,
       const std::string& groupId,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Add one or more users to the group.
@@ -645,13 +751,15 @@ public:
    * @param session The session of the user.
    * @param groupId The id of the group to add users into.
    * @param ids The ids of the users to add or invite to the group.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void addGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List all users part of the group.
@@ -661,6 +769,7 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The group membership state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listGroupUsers(
       NSessionPtr session,
@@ -669,7 +778,8 @@ public:
       const std::optional<NGroupUserListGroupUserState>& state,
       const std::string& cursor = "",
       std::function<void(NGroupUserListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Kick one or more users from the group.
@@ -677,13 +787,15 @@ public:
    * @param session The session of the user.
    * @param groupId The id of the group.
    * @param ids The ids of the users to kick.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void kickGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Ban one or more users from the group.
@@ -691,37 +803,43 @@ public:
    * @param session The session of the user.
    * @param groupId The id of the group.
    * @param ids The ids of the users to ban.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void banGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Join a group if it has open membership or request to join it.
    *
    * @param session The session of the user.
    * @param groupId The id of the group to join.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void joinGroup(
       NSessionPtr session,
       const std::string& groupId,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Leave a group by id.
    *
    * @param session The session of the user.
    * @param groupId The id of the group to leave.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void leaveGroup(
       NSessionPtr session,
       const std::string& groupId,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List groups on the server.
@@ -730,6 +848,7 @@ public:
    * @param name The name filter to apply to the group list.
    * @param limit The number of groups to list.
    * @param cursor A cursor for the current position in the groups to list.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listGroups(
       NSessionPtr session,
@@ -737,7 +856,8 @@ public:
       int32_t limit = 0,
       const std::string& cursor = "",
       std::function<void(NGroupListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List of groups the current user is a member of.
@@ -746,6 +866,7 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The group membership state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listUserGroups(
       NSessionPtr session,
@@ -753,7 +874,8 @@ public:
       const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor = "",
       std::function<void(NUserGroupListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List groups a user is a member of.
@@ -763,6 +885,7 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The group membership state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listUserGroups(
       NSessionPtr session,
@@ -771,7 +894,8 @@ public:
       const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor = "",
       std::function<void(NUserGroupListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Promote a set of users in a group to the next role up.
@@ -779,13 +903,15 @@ public:
    * @param session The session of the user.
    * @param groupId The group ID to promote in.
    * @param ids The ids of the users to promote.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void promoteGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Demote a set of users in a group to the next role down.
@@ -793,13 +919,15 @@ public:
    * @param session The session of the user.
    * @param groupId The group ID to demote in.
    * @param ids The ids of the users to demote.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void demoteGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Update a group.
@@ -813,6 +941,7 @@ public:
    * @param avatarUrl A new avatar url for the group.
    * @param langTag A new language tag in BCP-47 format for the group.
    * @param open True if the group should have open membership.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void updateGroup(
       NSessionPtr session,
@@ -823,7 +952,8 @@ public:
       const std::optional<std::string>& langTag = std::nullopt,
       const std::optional<bool>& open = std::nullopt,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List records from a leaderboard.
@@ -833,6 +963,7 @@ public:
    * @param ownerIds Record owners to fetch with the list of records.
    * @param limit The number of records to list.
    * @param cursor A cursor for the current position in the leaderboard records to list.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listLeaderboardRecords(
       NSessionPtr session,
@@ -841,7 +972,8 @@ public:
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& cursor = std::nullopt,
       std::function<void(NLeaderboardRecordListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List leaderboard records from a given leaderboard around the owner.
@@ -850,6 +982,7 @@ public:
    * @param leaderboardId The id of the leaderboard to list.
    * @param ownerId The owner to retrieve records around.
    * @param limit Max number of records to return. Between 1 and 100.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listLeaderboardRecordsAroundOwner(
       NSessionPtr session,
@@ -857,7 +990,8 @@ public:
       const std::string& ownerId,
       const std::optional<int32_t>& limit = std::nullopt,
       std::function<void(NLeaderboardRecordListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Write a record to a leaderboard.
@@ -867,6 +1001,7 @@ public:
    * @param score The score for the leaderboard record.
    * @param subscore The subscore for the leaderboard record.
    * @param metadata The metadata for the leaderboard record.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void writeLeaderboardRecord(
       NSessionPtr session,
@@ -875,7 +1010,8 @@ public:
       const std::optional<std::int64_t>& subscore = std::nullopt,
       const std::optional<std::string>& metadata = std::nullopt,
       std::function<void(NLeaderboardRecord)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * A request to submit a score to a tournament.
@@ -885,6 +1021,7 @@ public:
    * @param score The score value to submit.
    * @param subscore  An optional secondary value.
    * @param metadata A JSON object of additional properties.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void writeTournamentRecord(
       NSessionPtr session,
@@ -893,19 +1030,22 @@ public:
       const std::optional<std::int64_t>& subscore = std::nullopt,
       const std::optional<std::string>& metadata = std::nullopt,
       std::function<void(NLeaderboardRecord)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete a leaderboard record.
    *
    * @param session The session of the user.
    * @param leaderboardId The id of the leaderboard with the record to be deleted.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void deleteLeaderboardRecord(
       NSessionPtr session,
       const std::string& leaderboardId,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Fetch a list of matches active on the server.
@@ -916,6 +1056,7 @@ public:
    * @param limit The number of matches to list.
    * @param label The label to filter the match list on.
    * @param authoritative <c>true</c> to include authoritative matches.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listMatches(
       NSessionPtr session,
@@ -926,7 +1067,8 @@ public:
       const std::optional<std::string>& query = std::nullopt,
       const std::optional<bool>& authoritative = std::nullopt,
       std::function<void(NMatchListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List notifications for the user with an optional cursor.
@@ -934,25 +1076,29 @@ public:
    * @param session The session of the user.
    * @param limit The number of notifications to list.
    * @param cacheableCursor A cursor for the current position in notifications to list.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listNotifications(
       NSessionPtr session,
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& cacheableCursor = std::nullopt,
       std::function<void(NNotificationListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete one or more notifications by id.
    *
    * @param session The session of the user.
    * @param notificationIds The notification ids to remove.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void deleteNotifications(
       NSessionPtr session,
       const std::vector<std::string>& notificationIds,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List messages from a chat channel.
@@ -962,6 +1108,7 @@ public:
    * @param limit The number of chat messages to list.
    * @param cursor A cursor for the current position in the messages history to list.
    * @param forward Fetch messages forward from the current cursor (or the start).
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listChannelMessages(
       NSessionPtr session,
@@ -970,7 +1117,8 @@ public:
       const std::optional<std::string>& cursor = std::nullopt,
       const std::optional<bool>& forward = std::nullopt,
       std::function<void(NChannelMessageListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List active/upcoming tournaments based on given filters.
@@ -982,6 +1130,7 @@ public:
    * @param endTime The end time for tournaments. Defaults to +1 year from current Unix time.
    * @param limit Max number of records to return. Between 1 and 100.
    * @param cursor A next page cursor for listings.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listTournaments(
       NSessionPtr session,
@@ -992,7 +1141,8 @@ public:
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& cursor = std::nullopt,
       std::function<void(NTournamentListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List tournament records from a given tournament.
@@ -1002,6 +1152,7 @@ public:
    * @param limit Max number of records to return. Between 1 and 100.
    * @param cursor A next or previous page cursor.
    * @param ownerIds One or more owners to retrieve records for.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listTournamentRecords(
       NSessionPtr session,
@@ -1010,7 +1161,8 @@ public:
       const std::optional<std::string>& cursor = std::nullopt,
       const std::vector<std::string>& ownerIds = {},
       std::function<void(NTournamentRecordListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List tournament records from a given tournament around the owner.
@@ -1019,6 +1171,7 @@ public:
    * @param tournamentId The ID of the tournament to list for.
    * @param ownerId The owner to retrieve records around.
    * @param limit Max number of records to return. Between 1 and 100.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listTournamentRecordsAroundOwner(
       NSessionPtr session,
@@ -1026,19 +1179,22 @@ public:
       const std::string& ownerId,
       const std::optional<int32_t>& limit = std::nullopt,
       std::function<void(NTournamentRecordListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Join a tournament if it has open membership or request to join it.
    *
    * @param session The session of the user.
    * @param tournamentId The id of the tournament to join.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void joinTournament(
       NSessionPtr session,
       const std::string& tournamentId,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List storage objects in a collection which have public read access.
@@ -1047,6 +1203,7 @@ public:
    * @param collection The collection to list over.
    * @param limit The number of objects to list.
    * @param cursor A cursor to paginate over the collection.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listStorageObjects(
       NSessionPtr session,
@@ -1054,7 +1211,8 @@ public:
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& cursor = std::nullopt,
       std::function<void(NStorageObjectListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List storage objects in a collection which belong to a specific user and have public read access.
@@ -1064,6 +1222,7 @@ public:
    * @param userId The user ID of the user to list objects for.
    * @param limit The number of objects to list.
    * @param cursor A cursor to paginate over the collection.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void listUsersStorageObjects(
       NSessionPtr session,
@@ -1072,43 +1231,50 @@ public:
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& cursor = std::nullopt,
       std::function<void(NStorageObjectListPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Write objects to the storage engine.
    *
    * @param session The session of the user.
    * @param objects The objects to write.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void writeStorageObjects(
       NSessionPtr session,
       const std::vector<NWriteStorageObject>& objects,
       std::function<void(const NStorageObjectAcks&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Read one or more objects from the storage engine.
    *
    * @param session The session of the user.
    * @param objectIds The objects to read.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void readStorageObjects(
       NSessionPtr session,
       const std::vector<NReadStorageObjectId>& objectIds,
       std::function<void(const NStorageObjects&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete one or more storage objects.
    *
    * @param session The session of the user.
    * @param objectIds The ids of the objects to delete.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void deleteStorageObjects(
       NSessionPtr session,
       const std::vector<NDeleteStorageObjectId>& objectIds,
       std::function<void()> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Execute a server framework function with an input payload on the server.
@@ -1116,13 +1282,15 @@ public:
    * @param session The session of the user.
    * @param id The id of the function to execute on the server.
    * @param payload The payload to send with the function call.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void
   rpc(NSessionPtr session,
       const std::string& id,
       const std::optional<std::string>& payload = std::nullopt,
       std::function<void(const NRpc&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Execute a server framework function with an input payload on the server.
@@ -1130,13 +1298,15 @@ public:
    * @param http_key The server's runtime HTTP key.
    * @param id The id of the function to execute on the server.
    * @param payload The payload to send with the function call.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual void
   rpc(const std::string& http_key,
       const std::string& id,
       const std::optional<std::string>& payload = std::nullopt,
       std::function<void(const NRpc&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) = 0;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a device id.
@@ -1145,12 +1315,14 @@ public:
    * @param username A username used to create the user. Defaults to empty string.
    * @param create True if the user should be created when authenticated. Defaults to false.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateDeviceAsync(
       const std::string& id,
       const std::optional<std::string>& username = std::nullopt,
       const std::optional<bool>& create = std::nullopt,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with an email and password.
@@ -1160,13 +1332,15 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateEmailAsync(
       const std::string& email,
       const std::string& password,
       const std::string& username = std::string(),
       bool create = false,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a Facebook auth token.
@@ -1176,13 +1350,15 @@ public:
    * @param create True if the user should be created when authenticated.
    * @param importFriends True if the Facebook friends should be imported.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateFacebookAsync(
       const std::string& accessToken,
       const std::string& username = std::string(),
       bool create = false,
       bool importFriends = false,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a Google auth token.
@@ -1191,12 +1367,14 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateGoogleAsync(
       const std::string& accessToken,
       const std::string& username = std::string(),
       bool create = false,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with Apple Game Center.
@@ -1210,6 +1388,7 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateGameCenterAsync(
       const std::string& playerId,
@@ -1220,7 +1399,8 @@ public:
       const std::string& publicKeyUrl,
       const std::string& username = std::string(),
       bool create = false,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with Apple Sign In.
@@ -1229,12 +1409,14 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateAppleAsync(
       const std::string& token,
       const std::string& username = std::string(),
       bool create = false,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a custom id.
@@ -1243,12 +1425,14 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateCustomAsync(
       const std::string& id,
       const std::string& username = std::string(),
       bool create = false,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Authenticate a user with a Steam auth token.
@@ -1257,24 +1441,29 @@ public:
    * @param username A username used to create the user.
    * @param create True if the user should be created when authenticated.
    * @param vars Extra information that will be bundled in the session token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NSessionPtr> authenticateSteamAsync(
       const std::string& token,
       const std::string& username = std::string(),
       bool create = false,
-      const NStringMap& vars = {}) = 0;
+      const NStringMap& vars = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Refresh a user's session using a refresh token retrieved from a previous authentication request.
    * @param session The session of the user.
-   **/
-  virtual std::future<NSessionPtr> authenticateRefreshAsync(NSessionPtr session, const NStringMap& vars = {}) = 0;
+   *   * @param retryConfig Retry and session auto-refresh behaviour for this request.
+   */
+  virtual std::future<NSessionPtr>
+  authenticateRefreshAsync(NSessionPtr session, const NStringMap& vars = {}, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Log out a session, invalidate a refresh token, or log out all sessions/refresh tokens for a user.
    * @param session The session of the user to log out.
-   **/
-  virtual std::future<void> sessionLogoutAsync(NSessionPtr session) = 0;
+   *   * @param retryConfig Retry and session auto-refresh behaviour for this request.
+   */
+  virtual std::future<void> sessionLogoutAsync(NSessionPtr session, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Facebook profile to a user account.
@@ -1282,11 +1471,13 @@ public:
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Facebook SDK.
    * @param importFriends True if the Facebook friends should be imported.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> linkFacebookAsync(
       NSessionPtr session,
       const std::string& accessToken,
-      const std::optional<bool>& importFriends = std::nullopt) = 0;
+      const std::optional<bool>& importFriends = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link an email with password to the user account owned by the session.
@@ -1294,25 +1485,33 @@ public:
    * @param session The session of the user.
    * @param email The email address of the user.
    * @param password The password for the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  linkEmailAsync(NSessionPtr session, const std::string& email, const std::string& password) = 0;
+  virtual std::future<void> linkEmailAsync(
+      NSessionPtr session,
+      const std::string& email,
+      const std::string& password,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a device id to the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A device identifier usually obtained from a platform API.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> linkDeviceAsync(NSessionPtr session, const std::string& id) = 0;
+  virtual std::future<void>
+  linkDeviceAsync(NSessionPtr session, const std::string& id, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Google profile to a user account.
    *
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Google SDK.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> linkGoogleAsync(NSessionPtr session, const std::string& accessToken) = 0;
+  virtual std::future<void>
+  linkGoogleAsync(NSessionPtr session, const std::string& accessToken, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Game Center profile to a user account.
@@ -1324,6 +1523,7 @@ public:
    * @param salt A random <c>NSString</c> used to compute the hash and keep it randomized.
    * @param signature The verification signature data generated.
    * @param publicKeyUrl The URL for the public encryption key.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> linkGameCenterAsync(
       NSessionPtr session,
@@ -1332,39 +1532,48 @@ public:
       NTimestamp timestampSeconds,
       const std::string& salt,
       const std::string& signature,
-      const std::string& publicKeyUrl) = 0;
+      const std::string& publicKeyUrl,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link an Apple ID to the social profiles on the current user's account.
    *
    * @param session The session of the user.
    * @param token The ID token received from Apple.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> linkAppleAsync(NSessionPtr session, const std::string& token) = 0;
+  virtual std::future<void>
+  linkAppleAsync(NSessionPtr session, const std::string& token, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a Steam profile to a user account.
    *
    * @param session The session of the user.
    * @param token An authentication token from the Steam network.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> linkSteamAsync(NSessionPtr session, const std::string& token) = 0;
+  virtual std::future<void>
+  linkSteamAsync(NSessionPtr session, const std::string& token, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Link a custom id to the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A custom identifier usually obtained from an external authentication service.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> linkCustomAsync(NSessionPtr session, const std::string& id) = 0;
+  virtual std::future<void>
+  linkCustomAsync(NSessionPtr session, const std::string& id, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Facebook profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Facebook SDK.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> unlinkFacebookAsync(NSessionPtr session, const std::string& accessToken) = 0;
+  virtual std::future<void>
+  unlinkFacebookAsync(NSessionPtr session, const std::string& accessToken, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink an email with password from the user account owned by the session.
@@ -1372,17 +1581,23 @@ public:
    * @param session The session of the user.
    * @param email The email address of the user.
    * @param password The password for the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  unlinkEmailAsync(NSessionPtr session, const std::string& email, const std::string& password) = 0;
+  virtual std::future<void> unlinkEmailAsync(
+      NSessionPtr session,
+      const std::string& email,
+      const std::string& password,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Google profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param accessToken An OAuth access token from the Google SDK.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> unlinkGoogleAsync(NSessionPtr session, const std::string& accessToken) = 0;
+  virtual std::future<void>
+  unlinkGoogleAsync(NSessionPtr session, const std::string& accessToken, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Game Center profile from the user account owned by the session.
@@ -1394,6 +1609,7 @@ public:
    * @param salt A random <c>NSString</c> used to compute the hash and keep it randomized.
    * @param signature The verification signature data generated.
    * @param publicKeyUrl The URL for the public encryption key.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> unlinkGameCenterAsync(
       NSessionPtr session,
@@ -1402,39 +1618,48 @@ public:
       NTimestamp timestampSeconds,
       const std::string& salt,
       const std::string& signature,
-      const std::string& publicKeyUrl) = 0;
+      const std::string& publicKeyUrl,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Apple profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param token An Apple authentication token.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> unlinkAppleAsync(NSessionPtr session, const std::string& token) = 0;
+  virtual std::future<void>
+  unlinkAppleAsync(NSessionPtr session, const std::string& token, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a Steam profile from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param token An authentication token from the Steam network.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> unlinkSteamAsync(NSessionPtr session, const std::string& token) = 0;
+  virtual std::future<void>
+  unlinkSteamAsync(NSessionPtr session, const std::string& token, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a device id from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A device identifier usually obtained from a platform API.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> unlinkDeviceAsync(NSessionPtr session, const std::string& id) = 0;
+  virtual std::future<void>
+  unlinkDeviceAsync(NSessionPtr session, const std::string& id, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Unlink a custom id from the user account owned by the session.
    *
    * @param session The session of the user.
    * @param id A custom identifier usually obtained from an external authentication service.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> unlinkCustomAsync(NSessionPtr session, const std::string& id) = 0;
+  virtual std::future<void>
+  unlinkCustomAsync(NSessionPtr session, const std::string& id, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Import Facebook friends and add them to the user's account.
@@ -1445,25 +1670,29 @@ public:
    * @param session The session of the user.
    * @param token An OAuth access token from the Facebook SDK.
    * @param reset True if the Facebook friend import for the user should be reset.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> importFacebookFriendsAsync(
       NSessionPtr session,
       const std::string& token,
-      const std::optional<bool>& reset = std::nullopt) = 0;
+      const std::optional<bool>& reset = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Fetch the user account owned by the session.
    *
    * @param session The session of the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<NAccount> getAccountAsync(NSessionPtr session) = 0;
+  virtual std::future<NAccount> getAccountAsync(NSessionPtr session, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete the user account owned by the session.
    *
    * @param session The session of the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> deleteAccountAsync(NSessionPtr session) = 0;
+  virtual std::future<void> deleteAccountAsync(NSessionPtr session, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Update the current user's account on the server.
@@ -1475,6 +1704,7 @@ public:
    * @param langTag A new language tag in BCP-47 format for the user.
    * @param location A new location for the user.
    * @param timezone New timezone information for the user.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> updateAccountAsync(
       NSessionPtr session,
@@ -1483,7 +1713,8 @@ public:
       const std::optional<std::string>& avatarUrl = std::nullopt,
       const std::optional<std::string>& langTag = std::nullopt,
       const std::optional<std::string>& location = std::nullopt,
-      const std::optional<std::string>& timezone = std::nullopt) = 0;
+      const std::optional<std::string>& timezone = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Fetch one or more users by id, usernames, and Facebook ids.
@@ -1492,12 +1723,14 @@ public:
    * @param ids List of user IDs.
    * @param usernames List of usernames.
    * @param facebookIds List of Facebook IDs.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NUsers> getUsersAsync(
       NSessionPtr session,
       const std::vector<std::string>& ids,
       const std::vector<std::string>& usernames = {},
-      const std::vector<std::string>& facebookIds = {}) = 0;
+      const std::vector<std::string>& facebookIds = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Add one or more friends by id.
@@ -1505,11 +1738,13 @@ public:
    * @param session The session of the user.
    * @param ids The ids of the users to add or invite as friends.
    * @param usernames The usernames of the users to add as friends.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> addFriendsAsync(
       NSessionPtr session,
       const std::vector<std::string>& ids,
-      const std::vector<std::string>& usernames = {}) = 0;
+      const std::vector<std::string>& usernames = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete one more or users by id or username from friends.
@@ -1517,11 +1752,13 @@ public:
    * @param session The session of the user.
    * @param ids the user ids to remove as friends.
    * @param usernames The usernames to remove as friends.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> deleteFriendsAsync(
       NSessionPtr session,
       const std::vector<std::string>& ids,
-      const std::vector<std::string>& usernames = {}) = 0;
+      const std::vector<std::string>& usernames = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Block one or more friends by id.
@@ -1529,11 +1766,13 @@ public:
    * @param session The session of the user.
    * @param ids The ids of the users to block.
    * @param usernames The usernames of the users to block.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> blockFriendsAsync(
       NSessionPtr session,
       const std::vector<std::string>& ids,
-      const std::vector<std::string>& usernames = {}) = 0;
+      const std::vector<std::string>& usernames = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List of friends of the current user.
@@ -1542,12 +1781,14 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The friend state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NFriendListPtr> listFriendsAsync(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
       const std::optional<NFriendState>& state,
-      const std::string& cursor = "") = 0;
+      const std::string& cursor = "",
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Create a group.
@@ -1559,6 +1800,7 @@ public:
    * @param langTag A language tag in BCP-47 format for the group.
    * @param open True if the group should have open membership.
    * @param maxCount Maximum number of group members.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NGroup> createGroupAsync(
       NSessionPtr session,
@@ -1567,15 +1809,18 @@ public:
       const std::string& avatarUrl = "",
       const std::string& langTag = "",
       bool open = false,
-      const std::optional<int32_t>& maxCount = {}) = 0;
+      const std::optional<int32_t>& maxCount = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete a group by id.
    *
    * @param session The session of the user.
    * @param groupId The group id to to remove.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> deleteGroupAsync(NSessionPtr session, const std::string& groupId) = 0;
+  virtual std::future<void>
+  deleteGroupAsync(NSessionPtr session, const std::string& groupId, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Add one or more users to the group.
@@ -1583,9 +1828,13 @@ public:
    * @param session The session of the user.
    * @param groupId The id of the group to add users into.
    * @param ids The ids of the users to add or invite to the group.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  addGroupUsersAsync(NSessionPtr session, const std::string& groupId, const std::vector<std::string>& ids) = 0;
+  virtual std::future<void> addGroupUsersAsync(
+      NSessionPtr session,
+      const std::string& groupId,
+      const std::vector<std::string>& ids,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List all users part of the group.
@@ -1595,13 +1844,15 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The group membership state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NGroupUserListPtr> listGroupUsersAsync(
       NSessionPtr session,
       const std::string& groupId,
       const std::optional<int32_t>& limit,
       const std::optional<NGroupUserListGroupUserState>& state,
-      const std::string& cursor = "") = 0;
+      const std::string& cursor = "",
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Kick one or more users from the group.
@@ -1609,28 +1860,47 @@ public:
    * @param session The session of the user.
    * @param groupId The id of the group.
    * @param ids The ids of the users to kick.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  kickGroupUsersAsync(NSessionPtr session, const std::string& groupId, const std::vector<std::string>& ids) = 0;
+  virtual std::future<void> kickGroupUsersAsync(
+      NSessionPtr session,
+      const std::string& groupId,
+      const std::vector<std::string>& ids,
+      const NRetryConfig& retryConfig = {}) = 0;
 
-  virtual std::future<void> 
-  banGroupUsersAsync(NSessionPtr session, const std::string& groupId, const std::vector<std::string>& ids) = 0;
+  /**
+   * Ban one or more users from the group.
+   *
+   * @param session The session of the user.
+   * @param groupId The id of the group.
+   * @param ids The ids of the users to ban.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
+   */
+  virtual std::future<void> banGroupUsersAsync(
+      NSessionPtr session,
+      const std::string& groupId,
+      const std::vector<std::string>& ids,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Join a group if it has open membership or request to join it.
    *
    * @param session The session of the user.
    * @param groupId The id of the group to join.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> joinGroupAsync(NSessionPtr session, const std::string& groupId) = 0;
+  virtual std::future<void>
+  joinGroupAsync(NSessionPtr session, const std::string& groupId, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Leave a group by id.
    *
    * @param session The session of the user.
    * @param groupId The id of the group to leave.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> leaveGroupAsync(NSessionPtr session, const std::string& groupId) = 0;
+  virtual std::future<void>
+  leaveGroupAsync(NSessionPtr session, const std::string& groupId, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List groups on the server.
@@ -1639,9 +1909,14 @@ public:
    * @param name The name filter to apply to the group list.
    * @param limit The number of groups to list.
    * @param cursor A cursor for the current position in the groups to list.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<NGroupListPtr>
-  listGroupsAsync(NSessionPtr session, const std::string& name, int32_t limit = 0, const std::string& cursor = "") = 0;
+  virtual std::future<NGroupListPtr> listGroupsAsync(
+      NSessionPtr session,
+      const std::string& name,
+      int32_t limit = 0,
+      const std::string& cursor = "",
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List of groups the current user is a member of.
@@ -1650,12 +1925,14 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The group membership state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NUserGroupListPtr> listUserGroupsAsync(
       NSessionPtr session,
       const std::optional<int32_t>& limit,
       const std::optional<NUserGroupListUserGroupState>& state,
-      const std::string& cursor = "") = 0;
+      const std::string& cursor = "",
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List groups a user is a member of.
@@ -1665,13 +1942,15 @@ public:
    * @param limit The max number of records to return. Between 1 and 100.
    * @param state The group membership state to list.
    * @param cursor An optional next page cursor.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NUserGroupListPtr> listUserGroupsAsync(
       NSessionPtr session,
       const std::string& userId,
       const std::optional<int32_t>& limit,
       const std::optional<NUserGroupListUserGroupState>& state,
-      const std::string& cursor = "") = 0;
+      const std::string& cursor = "",
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Promote a set of users in a group to the next role up.
@@ -1679,9 +1958,13 @@ public:
    * @param session The session of the user.
    * @param groupId The group ID to promote in.
    * @param ids The ids of the users to promote.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  promoteGroupUsersAsync(NSessionPtr session, const std::string& groupId, const std::vector<std::string>& ids) = 0;
+  virtual std::future<void> promoteGroupUsersAsync(
+      NSessionPtr session,
+      const std::string& groupId,
+      const std::vector<std::string>& ids,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Demote a set of users in a group to the next role down.
@@ -1689,9 +1972,13 @@ public:
    * @param session The session of the user.
    * @param groupId The group ID to demote in.
    * @param ids The ids of the users to demote.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  demoteGroupUsersAsync(NSessionPtr session, const std::string& groupId, const std::vector<std::string>& ids) = 0;
+  virtual std::future<void> demoteGroupUsersAsync(
+      NSessionPtr session,
+      const std::string& groupId,
+      const std::vector<std::string>& ids,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Update a group.
@@ -1705,6 +1992,7 @@ public:
    * @param avatarUrl A new avatar url for the group.
    * @param langTag A new language tag in BCP-47 format for the group.
    * @param open True if the group should have open membership.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<void> updateGroupAsync(
       NSessionPtr session,
@@ -1713,7 +2001,8 @@ public:
       const std::optional<std::string>& description = std::nullopt,
       const std::optional<std::string>& avatarUrl = std::nullopt,
       const std::optional<std::string>& langTag = std::nullopt,
-      const std::optional<bool>& open = std::nullopt) = 0;
+      const std::optional<bool>& open = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List records from a leaderboard.
@@ -1723,13 +2012,15 @@ public:
    * @param ownerIds Record owners to fetch with the list of records.
    * @param limit The number of records to list.
    * @param cursor A cursor for the current position in the leaderboard records to list.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NLeaderboardRecordListPtr> listLeaderboardRecordsAsync(
       NSessionPtr session,
       const std::string& leaderboardId,
       const std::vector<std::string>& ownerIds = {},
       const std::optional<int32_t>& limit = std::nullopt,
-      const std::optional<std::string>& cursor = std::nullopt) = 0;
+      const std::optional<std::string>& cursor = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List leaderboard records from a given leaderboard around the owner.
@@ -1738,12 +2029,14 @@ public:
    * @param leaderboardId The id of the leaderboard to list.
    * @param ownerId The owner to retrieve records around.
    * @param limit Max number of records to return. Between 1 and 100.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NLeaderboardRecordListPtr> listLeaderboardRecordsAroundOwnerAsync(
       NSessionPtr session,
       const std::string& leaderboardId,
       const std::string& ownerId,
-      const std::optional<int32_t>& limit = std::nullopt) = 0;
+      const std::optional<int32_t>& limit = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Write a record to a leaderboard.
@@ -1753,13 +2046,15 @@ public:
    * @param score The score for the leaderboard record.
    * @param subscore The subscore for the leaderboard record.
    * @param metadata The metadata for the leaderboard record.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NLeaderboardRecord> writeLeaderboardRecordAsync(
       NSessionPtr session,
       const std::string& leaderboardId,
       std::int64_t score,
       const std::optional<std::int64_t>& subscore = std::nullopt,
-      const std::optional<std::string>& metadata = std::nullopt) = 0;
+      const std::optional<std::string>& metadata = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * A request to submit a score to a tournament.
@@ -1769,21 +2064,27 @@ public:
    * @param score The score value to submit.
    * @param subscore  An optional secondary value.
    * @param metadata A JSON object of additional properties.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NLeaderboardRecord> writeTournamentRecordAsync(
       NSessionPtr session,
       const std::string& tournamentId,
       std::int64_t score,
       const std::optional<std::int64_t>& subscore = std::nullopt,
-      const std::optional<std::string>& metadata = std::nullopt) = 0;
+      const std::optional<std::string>& metadata = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete a leaderboard record.
    *
    * @param session The session of the user.
    * @param leaderboardId The id of the leaderboard with the record to be deleted.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> deleteLeaderboardRecordAsync(NSessionPtr session, const std::string& leaderboardId) = 0;
+  virtual std::future<void> deleteLeaderboardRecordAsync(
+      NSessionPtr session,
+      const std::string& leaderboardId,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Fetch a list of matches active on the server.
@@ -1794,6 +2095,7 @@ public:
    * @param limit The number of matches to list.
    * @param label The label to filter the match list on.
    * @param authoritative <c>true</c> to include authoritative matches.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NMatchListPtr> listMatchesAsync(
       NSessionPtr session,
@@ -1802,7 +2104,8 @@ public:
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& label = std::nullopt,
       const std::optional<std::string>& query = std::nullopt,
-      const std::optional<bool>& authoritative = std::nullopt) = 0;
+      const std::optional<bool>& authoritative = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List notifications for the user with an optional cursor.
@@ -1810,20 +2113,25 @@ public:
    * @param session The session of the user.
    * @param limit The number of notifications to list.
    * @param cacheableCursor A cursor for the current position in notifications to list.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NNotificationListPtr> listNotificationsAsync(
       NSessionPtr session,
       const std::optional<int32_t>& limit = std::nullopt,
-      const std::optional<std::string>& cacheableCursor = std::nullopt) = 0;
+      const std::optional<std::string>& cacheableCursor = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete one or more notifications by id.
    *
    * @param session The session of the user.
    * @param notificationIds The notification ids to remove.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  deleteNotificationsAsync(NSessionPtr session, const std::vector<std::string>& notificationIds) = 0;
+  virtual std::future<void> deleteNotificationsAsync(
+      NSessionPtr session,
+      const std::vector<std::string>& notificationIds,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List messages from a chat channel.
@@ -1833,13 +2141,15 @@ public:
    * @param limit The number of chat messages to list.
    * @param cursor A cursor for the current position in the messages history to list.
    * @param forward Fetch messages forward from the current cursor (or the start).
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NChannelMessageListPtr> listChannelMessagesAsync(
       NSessionPtr session,
       const std::string& channelId,
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& cursor = std::nullopt,
-      const std::optional<bool>& forward = std::nullopt) = 0;
+      const std::optional<bool>& forward = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List active/upcoming tournaments based on given filters.
@@ -1851,6 +2161,7 @@ public:
    * @param endTime The end time for tournaments. Defaults to +1 year from current Unix time.
    * @param limit Max number of records to return. Between 1 and 100.
    * @param cursor A next page cursor for listings.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NTournamentListPtr> listTournamentsAsync(
       NSessionPtr session,
@@ -1859,7 +2170,8 @@ public:
       const std::optional<uint32_t>& startTime = std::nullopt,
       const std::optional<uint32_t>& endTime = std::nullopt,
       const std::optional<int32_t>& limit = std::nullopt,
-      const std::optional<std::string>& cursor = std::nullopt) = 0;
+      const std::optional<std::string>& cursor = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List tournament records from a given tournament.
@@ -1869,13 +2181,15 @@ public:
    * @param limit Max number of records to return. Between 1 and 100.
    * @param cursor A next or previous page cursor.
    * @param ownerIds One or more owners to retrieve records for.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NTournamentRecordListPtr> listTournamentRecordsAsync(
       NSessionPtr session,
       const std::string& tournamentId,
       const std::optional<int32_t>& limit = std::nullopt,
       const std::optional<std::string>& cursor = std::nullopt,
-      const std::vector<std::string>& ownerIds = {}) = 0;
+      const std::vector<std::string>& ownerIds = {},
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List tournament records from a given tournament around the owner.
@@ -1884,20 +2198,24 @@ public:
    * @param tournamentId The ID of the tournament to list for.
    * @param ownerId The owner to retrieve records around.
    * @param limit Max number of records to return. Between 1 and 100.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NTournamentRecordListPtr> listTournamentRecordsAroundOwnerAsync(
       NSessionPtr session,
       const std::string& tournamentId,
       const std::string& ownerId,
-      const std::optional<int32_t>& limit = std::nullopt) = 0;
+      const std::optional<int32_t>& limit = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Join a tournament if it has open membership or request to join it.
    *
    * @param session The session of the user.
    * @param tournamentId The id of the tournament to join.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void> joinTournamentAsync(NSessionPtr session, const std::string& tournamentId) = 0;
+  virtual std::future<void>
+  joinTournamentAsync(NSessionPtr session, const std::string& tournamentId, const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List storage objects in a collection which have public read access.
@@ -1906,12 +2224,14 @@ public:
    * @param collection The collection to list over.
    * @param limit The number of objects to list.
    * @param cursor A cursor to paginate over the collection.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NStorageObjectListPtr> listStorageObjectsAsync(
       NSessionPtr session,
       const std::string& collection,
       const std::optional<int32_t>& limit = std::nullopt,
-      const std::optional<std::string>& cursor = std::nullopt) = 0;
+      const std::optional<std::string>& cursor = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * List storage objects in a collection which belong to a specific user and have public read access.
@@ -1921,40 +2241,51 @@ public:
    * @param userId The user ID of the user to list objects for.
    * @param limit The number of objects to list.
    * @param cursor A cursor to paginate over the collection.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NStorageObjectListPtr> listUsersStorageObjectsAsync(
       NSessionPtr session,
       const std::string& collection,
       const std::string& userId,
       const std::optional<int32_t>& limit = std::nullopt,
-      const std::optional<std::string>& cursor = std::nullopt) = 0;
+      const std::optional<std::string>& cursor = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Write objects to the storage engine.
    *
    * @param session The session of the user.
    * @param objects The objects to write.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<NStorageObjectAcks>
-  writeStorageObjectsAsync(NSessionPtr session, const std::vector<NWriteStorageObject>& objects) = 0;
+  virtual std::future<NStorageObjectAcks> writeStorageObjectsAsync(
+      NSessionPtr session,
+      const std::vector<NWriteStorageObject>& objects,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Read one or more objects from the storage engine.
    *
    * @param session The session of the user.
    * @param objectIds The objects to read.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<NStorageObjects>
-  readStorageObjectsAsync(NSessionPtr session, const std::vector<NReadStorageObjectId>& objectIds) = 0;
+  virtual std::future<NStorageObjects> readStorageObjectsAsync(
+      NSessionPtr session,
+      const std::vector<NReadStorageObjectId>& objectIds,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Delete one or more storage objects.
    *
    * @param session The session of the user.
    * @param objectIds The ids of the objects to delete.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<void>
-  deleteStorageObjectsAsync(NSessionPtr session, const std::vector<NDeleteStorageObjectId>& objectIds) = 0;
+  virtual std::future<void> deleteStorageObjectsAsync(
+      NSessionPtr session,
+      const std::vector<NDeleteStorageObjectId>& objectIds,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Execute a server framework function with an input payload on the server.
@@ -1962,9 +2293,13 @@ public:
    * @param session The session of the user.
    * @param id The id of the function to execute on the server.
    * @param payload The payload to send with the function call.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
-  virtual std::future<NRpc>
-  rpcAsync(NSessionPtr session, const std::string& id, const std::optional<std::string>& payload = std::nullopt) = 0;
+  virtual std::future<NRpc> rpcAsync(
+      NSessionPtr session,
+      const std::string& id,
+      const std::optional<std::string>& payload = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 
   /**
    * Execute an RPC function with an input payload on the server.
@@ -1972,11 +2307,13 @@ public:
    * @param http_key The server's runtime HTTP key.
    * @param id The id of the function to execute on the server.
    * @param payload The payload to send with the function call.
+   * @param retryConfig Retry and session auto-refresh behaviour for this request.
    */
   virtual std::future<NRpc> rpcAsync(
       const std::string& http_key,
       const std::string& id,
-      const std::optional<std::string>& payload = std::nullopt) = 0;
+      const std::optional<std::string>& payload = std::nullopt,
+      const NRetryConfig& retryConfig = {}) = 0;
 };
 
 using NClientPtr = std::shared_ptr<NClientInterface>;

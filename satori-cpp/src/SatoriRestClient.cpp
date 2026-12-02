@@ -1,5 +1,5 @@
 /*
- * Copyright 2024 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,46 +14,93 @@
  * limitations under the License.
  */
 
-#include <iostream>
-#include <memory>
-#include <rapidjson/document.h>
-#include <string>
-
 #include "SatoriRestClient.h"
-#include "StrUtil.h"
-#include "nakama-cpp/NakamaVersion.h"
-
-#include <google/protobuf/util/time_util.h>
-#include <rapidjson/stringbuffer.h>
-#include <rapidjson/writer.h>
 
 #include "DefaultSession.h"
+#include "STypes.json.gen.h"
+#include "StrUtil.h"
+#include "nakama-cpp/NUtils.h"
+#include "nakama-cpp/NakamaVersion.h"
+#include "nakama-cpp/satori/SLowLevelApi.gen.h"
+
+#include <rapidjson/document.h>
+
+#include <algorithm>
+#include <string>
+#include <type_traits>
+#include <utility>
 
 namespace Satori {
 
-void AddBoolArg(Nakama::NHttpQueryArgs& args, std::string&& name, bool value) {
-  value ? args.emplace(name, "true") : args.emplace(name, "false");
+namespace {
+
+Nakama::NHttpReqMethod toMethod(const std::string& verb) {
+  if (verb == "GET")
+    return Nakama::NHttpReqMethod::GET;
+  if (verb == "PUT")
+    return Nakama::NHttpReqMethod::PUT;
+  if (verb == "DELETE")
+    return Nakama::NHttpReqMethod::DEL;
+  return Nakama::NHttpReqMethod::POST;
 }
 
-std::string jsonDocToStr(rapidjson::Document& document) {
-  rapidjson::StringBuffer buffer;
-  rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-  document.Accept(writer);
-  return buffer.GetString();
-}
+// Generated URLs carry an already-encoded query string; transports expect the
+// path and (encoded) query args separately.
+void splitUrl(const std::string& url, Nakama::NHttpRequest& req) {
+  const auto queryStart = url.find('?');
+  req.path = url.substr(0, queryStart);
+  if (queryStart == std::string::npos)
+    return;
 
-void addVarsToJsonDoc(rapidjson::Document& document, const Nakama::NStringMap& vars) {
-  if (!vars.empty()) {
-    rapidjson::Value jsonObj;
-    jsonObj.SetObject();
-
-    for (auto& p : vars) {
-      jsonObj.AddMember(rapidjson::Value::StringRefType(p.first.c_str()), p.second, document.GetAllocator());
+  const std::string query = url.substr(queryStart + 1);
+  size_t pos = 0;
+  while (pos <= query.size()) {
+    size_t end = query.find('&', pos);
+    if (end == std::string::npos)
+      end = query.size();
+    const std::string pair = query.substr(pos, end - pos);
+    if (!pair.empty()) {
+      const auto eq = pair.find('=');
+      req.queryArgs.emplace(pair.substr(0, eq), eq == std::string::npos ? "" : pair.substr(eq + 1));
     }
-
-    document.AddMember("vars", std::move(jsonObj), document.GetAllocator());
+    pos = end + 1;
   }
 }
+
+// Connection errors and HTTP 5xx are worth retrying; everything else is final.
+bool isTransient(int statusCode) {
+  return statusCode == Nakama::InternalStatusCodes::CONNECTION_ERROR || (statusCode >= 500 && statusCode < 600);
+}
+
+Nakama::NError toError(const Nakama::NHttpResponse& response) {
+  std::string errMessage;
+  Nakama::ErrorCode code = Nakama::ErrorCode::Unknown;
+
+  if (response.statusCode == Nakama::InternalStatusCodes::CONNECTION_ERROR) {
+    code = Nakama::ErrorCode::ConnectionError;
+    errMessage.append("message: ").append(response.errorMessage);
+  } else if (response.statusCode == Nakama::InternalStatusCodes::CANCELLED_BY_USER) {
+    code = Nakama::ErrorCode::CancelledByUser;
+    errMessage.append("message: ").append(response.errorMessage);
+  } else if (response.statusCode == Nakama::InternalStatusCodes::INTERNAL_TRANSPORT_ERROR) {
+    code = Nakama::ErrorCode::InternalError;
+    errMessage.append("message: ").append(response.errorMessage);
+  }
+
+  if (errMessage.empty()) {
+    errMessage.append("message: ").append(response.errorMessage);
+    errMessage.append("\nHTTP status: ").append(std::to_string(response.statusCode));
+    errMessage.append("\nbody: ").append(response.body);
+  }
+
+  return Nakama::NError(std::move(errMessage), code);
+}
+
+template <class Map> std::map<std::string, std::string> toMap(const Map& values) {
+  return std::map<std::string, std::string>(values.begin(), values.end());
+}
+
+} // namespace
 
 SatoriRestClient::SatoriRestClient(const Nakama::NClientParameters& parameters, Nakama::NHttpTransportPtr httpClient)
     : _httpClient(std::move(httpClient)) {
@@ -79,430 +126,391 @@ SatoriRestClient::SatoriRestClient(const Nakama::NClientParameters& parameters, 
 }
 
 SatoriRestClient::~SatoriRestClient() {
-  SatoriRestClient::disconnect();
+  _httpClient->cancelAllRequests();
 
-  if (_reqContexts.size() > 0) {
-    NLOG(Nakama::NLogLevel::Warn, "Not handled %u request(s) detected.", _reqContexts.size());
-
-    for (RestReqContext* reqContext : _reqContexts) {
-      delete reqContext;
-    }
-
-    _reqContexts.clear();
+  if (!_pendingRetries.empty()) {
+    NLOG(Nakama::NLogLevel::Warn, "Dropping %u request(s) waiting for a retry.", (unsigned)_pendingRetries.size());
+    _pendingRetries.clear();
   }
 }
 
-void SatoriRestClient::disconnect() { _httpClient->cancelAllRequests(); }
+void SatoriRestClient::disconnect() {
+  _httpClient->cancelAllRequests();
 
-void SatoriRestClient::tick() { _httpClient->tick(); }
+  // Requests waiting for a retry are cancelled too.
+  auto pending = std::move(_pendingRetries);
+  _pendingRetries.clear();
+  for (auto& retry : pending) {
+    fail(retry.request, Nakama::NError("Request cancelled.", Nakama::ErrorCode::CancelledByUser));
+  }
+}
+
+void SatoriRestClient::tick() {
+  _httpClient->tick();
+
+  if (_pendingRetries.empty())
+    return;
+
+  // Take due retries out first: dispatching may queue new retries.
+  const auto now = std::chrono::steady_clock::now();
+  std::vector<PendingRetry> due;
+  auto notDue = std::stable_partition(
+      _pendingRetries.begin(), _pendingRetries.end(), [now](const PendingRetry& retry) { return retry.due > now; });
+  std::move(notDue, _pendingRetries.end(), std::back_inserter(due));
+  _pendingRetries.erase(notDue, _pendingRetries.end());
+
+  for (auto& retry : due) {
+    dispatch(retry.request);
+  }
+}
+
+// --- dispatch ------------------------------------------------------------------------------
+
+template <class T>
+void SatoriRestClient::send(
+    SApiRequest api,
+    RestAuth auth,
+    SSessionPtr session,
+    std::string apiKey,
+    std::function<void(T)> callback,
+    Nakama::ErrorCallback onError,
+    const SRetryConfig& retryConfig) {
+  using Value = std::decay_t<T>;
+  auto onSuccess = [callback](const std::string& body) {
+    Value value;
+    if constexpr (std::is_same_v<Value, SSessionPtr>) {
+      value = DefaultSession::fromJson(body);
+      if (!value)
+        return false;
+    } else {
+      rapidjson::Document doc;
+      if (doc.Parse(body.c_str()).HasParseError() || !doc.IsObject())
+        return false;
+      if constexpr (IsSharedPtr<Value>::value) {
+        value = std::make_shared<typename Value::element_type>();
+        fromJson(doc, *value);
+      } else {
+        fromJson(doc, value);
+      }
+    }
+    if (callback)
+      callback(value);
+    return true;
+  };
+  sendInternal(
+      std::move(api), auth, std::move(session), std::move(apiKey), std::move(onSuccess), std::move(onError),
+      retryConfig);
+}
+
+void SatoriRestClient::send(
+    SApiRequest api,
+    RestAuth auth,
+    SSessionPtr session,
+    std::string apiKey,
+    std::function<void()> callback,
+    Nakama::ErrorCallback onError,
+    const SRetryConfig& retryConfig) {
+  auto onSuccess = [callback](const std::string&) {
+    if (callback)
+      callback();
+    return true;
+  };
+  sendInternal(
+      std::move(api), auth, std::move(session), std::move(apiKey), std::move(onSuccess), std::move(onError),
+      retryConfig);
+}
+
+template <class T> struct IsSharedPtr : std::false_type {};
+template <class T> struct IsSharedPtr<std::shared_ptr<T>> : std::true_type {};
+
+void SatoriRestClient::sendInternal(
+    SApiRequest api,
+    RestAuth auth,
+    SSessionPtr session,
+    std::string apiKey,
+    std::function<bool(const std::string&)> onSuccess,
+    Nakama::ErrorCallback onError,
+    const SRetryConfig& retryConfig) {
+  auto request = std::make_shared<RestRequest>();
+  request->config = retryConfig;
+  request->api = std::move(api);
+  request->auth = auth;
+  request->session = std::move(session);
+  request->apiKey = std::move(apiKey);
+  request->onSuccess = std::move(onSuccess);
+  request->onError = std::move(onError);
+  request->deadline = std::chrono::steady_clock::now() + SRetryConfig::MAX_TOTAL_RETRY_TIME;
+
+  if (auth == RestAuth::Session && !request->session) {
+    fail(request, Nakama::NError("Session is required.", Nakama::ErrorCode::InvalidArgument));
+    return;
+  }
+
+  dispatch(request);
+}
+
+void SatoriRestClient::dispatch(const RestRequestPtr& request) {
+  const SSessionPtr& session = request->session;
+  const bool needsRefresh =
+      request->auth == RestAuth::Session && !session->getRefreshToken().empty() &&
+      session->isExpired(
+          Nakama::getUnixTimestampMs() + std::chrono::milliseconds(SRetryConfig::SESSION_REFRESH_BUFFER).count());
+
+  if (!needsRefresh) {
+    sendHttp(request);
+    return;
+  }
+
+  if (session->isRefreshExpired()) {
+    fail(request, Nakama::NError("Refresh token has expired.", Nakama::ErrorCode::Unauthenticated));
+    return;
+  }
+
+  // Refresh first (basic auth, retried like any request), then send the original
+  // request with the new session. The caller's session object is left unchanged;
+  // the new one is reported through onSessionRefreshed.
+  SAuthenticateRefreshRequest params;
+  params.refreshToken = session->getRefreshToken();
+
+  auto refresh = std::make_shared<RestRequest>();
+  refresh->api = BuildAuthenticateRefreshRequest(params);
+  refresh->auth = RestAuth::Basic;
+  refresh->deadline = request->deadline;
+  refresh->config = request->config;
+  refresh->onSuccess = [this, request](const std::string& body) {
+    SSessionPtr refreshed = DefaultSession::fromJson(body);
+    if (!refreshed)
+      return false;
+    request->session = refreshed;
+    if (request->config.onSessionRefreshed)
+      request->config.onSessionRefreshed(refreshed);
+    sendHttp(request);
+    return true;
+  };
+  refresh->onError = [this, request](const Nakama::NError& error) {
+    fail(request, Nakama::NError("Session refresh failed. " + error.message, error.code));
+  };
+
+  sendHttp(refresh);
+}
+
+void SatoriRestClient::sendHttp(const RestRequestPtr& request) {
+  Nakama::NHttpRequest req;
+  req.method = toMethod(request->api.verb);
+  splitUrl(request->api.url, req);
+  req.body = request->api.body;
+
+  req.headers.emplace("Accept", "application/json");
+  req.headers.emplace("Content-Type", "application/json");
+  switch (request->auth) {
+    case RestAuth::Basic:
+      req.headers.emplace("Authorization", _basicAuthMetadata);
+      break;
+    case RestAuth::Session:
+      req.headers.emplace("Authorization", "Bearer " + request->session->getAuthToken());
+      break;
+    case RestAuth::ApiKey:
+      req.headers.emplace("Authorization", "Basic " + Nakama::base64Encode(request->apiKey + ":"));
+      break;
+    case RestAuth::None:
+      break;
+  }
+
+  _httpClient->request(req, [this, request](Nakama::NHttpResponsePtr response) { onHttpResponse(request, response); });
+}
+
+void SatoriRestClient::onHttpResponse(const RestRequestPtr& request, const Nakama::NHttpResponsePtr& response) {
+  if (response->statusCode == 200) {
+    if (!request->onSuccess || request->onSuccess(response->body))
+      return;
+    fail(
+        request,
+        Nakama::NError(
+            "Parse JSON failed for Satori. HTTP body: <<" + response->body + ">>", Nakama::ErrorCode::InternalError));
+    return;
+  }
+
+  const auto now = std::chrono::steady_clock::now();
+  if (isTransient(response->statusCode) && request->attempt < request->config.maxRetries) {
+    // Exponential backoff with full jitter: wait a random time in [0, base * 2^attempt].
+    const int64_t maxTotalMs = std::chrono::milliseconds(SRetryConfig::MAX_TOTAL_RETRY_TIME).count();
+    int64_t maxDelayMs = std::max(request->config.baseDelayMs, 0);
+    for (int32_t i = 0; i < request->attempt && maxDelayMs < maxTotalMs; ++i) {
+      maxDelayMs *= 2;
+    }
+    std::uniform_int_distribution<int64_t> delay(0, maxDelayMs);
+
+    const auto retryAt = now + std::chrono::milliseconds(delay(_random));
+    if (retryAt < request->deadline) {
+      ++request->attempt;
+      _pendingRetries.push_back({retryAt, request});
+      return;
+    }
+  }
+
+  fail(request, toError(*response));
+}
+
+void SatoriRestClient::fail(const RestRequestPtr& request, const Nakama::NError& error) {
+  NLOG_ERROR(error);
+
+  if (request->onError) {
+    request->onError(error);
+  } else if (_defaultErrorCallback) {
+    _defaultErrorCallback(error);
+  } else {
+    NLOG_WARN("^ error not handled");
+  }
+}
+
+// --- authentication ------------------------------------------------------------------------
 
 void SatoriRestClient::authenticate(
     const std::string& id,
     const std::unordered_map<std::string, std::string>& defaultProperties,
-    const std::unordered_map<std::string, std::string>& computedProperties,
+    const std::unordered_map<std::string, std::string>& customProperties,
     std::function<void(SSessionPtr)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    std::shared_ptr<SInternalSession> sessionData(std::make_shared<SInternalSession>());
-    RestReqContext* ctx = createReqContext(sessionData);
-    setBasicAuth(ctx);
-    ctx->successCallback = [sessionData, successCallback]() { successCallback(sessionData); };
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::POST, "/v1/authenticate", std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SAuthenticateRequest params;
+  params.id = id;
+  params.default_ = toMap(defaultProperties);
+  params.custom = toMap(customProperties);
+  send(BuildAuthenticateRequest(params), RestAuth::Basic, nullptr, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::authenticateRefresh(
     SSessionPtr session,
     std::function<void(SSessionPtr)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    std::shared_ptr<SInternalSession> sessionData(std::make_shared<SInternalSession>());
-    RestReqContext* ctx = createReqContext(sessionData);
-    setBasicAuth(ctx);
-    ctx->successCallback = [sessionData, successCallback]() { successCallback(sessionData); };
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("refresh_token", session->refresh_token, document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::POST, "/v1/authenticate/refresh", std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SAuthenticateRefreshRequest params;
+  if (session)
+    params.refreshToken = session->getRefreshToken();
+  send(
+      BuildAuthenticateRefreshRequest(params), RestAuth::Basic, nullptr, "", successCallback, errorCallback,
+      retryConfig);
 }
 
 void SatoriRestClient::authenticateLogout(
     SSessionPtr session,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("token", session->token, document.GetAllocator());
-    document.AddMember("refresh_token", session->refresh_token, document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::POST, "/v1/authenticate/logout", std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SAuthenticateLogoutRequest params;
+  if (session) {
+    params.token = session->getAuthToken();
+    params.refreshToken = session->getRefreshToken();
   }
+  send(
+      BuildAuthenticateLogoutRequest(params), RestAuth::Session, session, "", successCallback, errorCallback,
+      retryConfig);
 }
 
 void SatoriRestClient::deleteIdentity(
     SSessionPtr session,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::DEL, "/v1/identity", "");
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(BuildDeleteIdentityRequest(), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
+
+// --- events --------------------------------------------------------------------------------
 
 void SatoriRestClient::postEvent(
     SSessionPtr session,
     const std::vector<SEvent>& events,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-    rapidjson::Value jsonEvents;
-    jsonEvents.SetArray();
-    for (const SEvent& event : events) {
-      rapidjson::Value jsonEvent;
-      jsonEvent.SetObject();
-
-      jsonEvent.AddMember("name", event.name, document.GetAllocator());
-      jsonEvent.AddMember("id", event.id, document.GetAllocator());
-      jsonEvent.AddMember("value", event.value, document.GetAllocator());
-      google::protobuf::Timestamp timeProto =
-          google::protobuf::util::TimeUtil::MillisecondsToTimestamp(static_cast<int64_t>(event.timestamp));
-      std::string timeString = google::protobuf::util::TimeUtil::ToString(timeProto);
-      jsonEvent.AddMember("timestamp", std::move(timeString), document.GetAllocator());
-      rapidjson::Value jsonMetadata;
-      jsonMetadata.SetObject();
-      for (auto& p : event.metadata) {
-        jsonMetadata.AddMember(
-            rapidjson::Value::StringRefType(p.first.c_str()), p.second, document.GetAllocator());
-      }
-      jsonEvent.AddMember("metadata", std::move(jsonMetadata), document.GetAllocator());
-
-      jsonEvents.PushBack(std::move(jsonEvent), document.GetAllocator());
-    }
-    document.AddMember("events", std::move(jsonEvents), document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::POST, "/v1/event", std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SEventRequest params;
+  params.events = events;
+  send(BuildEventRequest(params), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::serverEvent(
     const std::vector<SEvent>& events,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-    rapidjson::Value jsonEvents;
-    jsonEvents.SetArray();
-    for (const SEvent& event : events) {
-      rapidjson::Value jsonEvent;
-      jsonEvent.SetObject();
-
-      jsonEvent.AddMember("name", event.name, document.GetAllocator());
-      jsonEvent.AddMember("id", event.id, document.GetAllocator());
-      jsonEvent.AddMember("value", event.value, document.GetAllocator());
-      jsonEvent.AddMember("identity_id", event.identity_id, document.GetAllocator());
-      jsonEvent.AddMember("session_id", event.session_id, document.GetAllocator());
-      jsonEvent.AddMember("session_issued_at", event.session_issued_at, document.GetAllocator());
-      jsonEvent.AddMember("session_expires_at", event.session_expires_at, document.GetAllocator());
-      google::protobuf::Timestamp timeProto =
-          google::protobuf::util::TimeUtil::MillisecondsToTimestamp(static_cast<int64_t>(event.timestamp));
-      std::string timeString = google::protobuf::util::TimeUtil::ToString(timeProto);
-      jsonEvent.AddMember("timestamp", std::move(timeString), document.GetAllocator());
-      rapidjson::Value jsonMetadata;
-      jsonMetadata.SetObject();
-      for (auto& p : event.metadata) {
-        jsonMetadata.AddMember(
-            rapidjson::Value::StringRefType(p.first.c_str()), p.second, document.GetAllocator());
-      }
-      jsonEvent.AddMember("metadata", std::move(jsonMetadata), document.GetAllocator());
-
-      jsonEvents.PushBack(std::move(jsonEvent), document.GetAllocator());
-    }
-    document.AddMember("events", std::move(jsonEvents), document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::POST, "/v1/server-event", std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SEventRequest params;
+  params.events = events;
+  send(BuildServerEventRequest(params), RestAuth::Basic, nullptr, "", successCallback, errorCallback, retryConfig);
 }
+
+// --- experiments, flags, live events -------------------------------------------------------
 
 void SatoriRestClient::getExperiments(
     SSessionPtr session,
     const SGetExperimentsRequest& request,
     std::function<void(SExperimentList)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-    for (auto& name : request.names) {
-      if (!name.empty()) {
-        args.emplace("names", Nakama::encodeURIComponent(name));
-      }
-    }
-    for (auto& labels : request.labels) {
-      if (!labels.empty()) {
-        args.emplace("labels", Nakama::encodeURIComponent(labels));
-      }
-    }
-
-    std::shared_ptr<SInternalExperimentList> experimentsData(std::make_shared<SInternalExperimentList>());
-    RestReqContext* ctx(createReqContext(experimentsData));
-    setSessionAuth(ctx, session);
-    ctx->successCallback = [experimentsData, successCallback]() {
-      successCallback(static_cast<SExperimentList>(*experimentsData));
-    };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/experiment", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
-}
-
-void setFlagsArgs(Nakama::NHttpQueryArgs& args, const SGetFlagsRequest& request) {
-  for (auto& name : request.names) {
-    if (!name.empty()) {
-      args.emplace("names", Nakama::encodeURIComponent(name));
-    }
-  }
-  for (auto& labels : request.labels) {
-    if (!labels.empty()) {
-      args.emplace("labels", Nakama::encodeURIComponent(labels));
-    }
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(
+      BuildGetExperimentsRequest(request), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::getFlags(
-    const std::string& httpKey,
+    const std::string& apiKey,
     const SGetFlagsRequest& request,
     std::function<void(SFlagList)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-    setFlagsArgs(args, request);
-
-    std::shared_ptr<SInternalFlagList> flagsData(std::make_shared<SInternalFlagList>());
-    RestReqContext* ctx(createReqContext(flagsData));
-    ctx->auth.append(httpKey);
-    ctx->successCallback = [flagsData, successCallback]() { successCallback(static_cast<SFlagList>(*flagsData)); };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/flag", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(BuildGetFlagsRequest(request), RestAuth::ApiKey, nullptr, apiKey, successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::getFlags(
     SSessionPtr session,
     const SGetFlagsRequest& request,
     std::function<void(SFlagList)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-    setFlagsArgs(args, request);
-
-    std::shared_ptr<SInternalFlagList> flagsData(std::make_shared<SInternalFlagList>());
-    RestReqContext* ctx(createReqContext(flagsData));
-    setSessionAuth(ctx, session);
-    ctx->successCallback = [flagsData, successCallback]() { successCallback(static_cast<SFlagList>(*flagsData)); };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/flag", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(BuildGetFlagsRequest(request), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::getFlagOverrides(
-    const std::string& httpKey,
+    const std::string& apiKey,
     const SGetFlagsRequest& request,
     std::function<void(SFlagOverrideList)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-    setFlagsArgs(args, request);
-
-    std::shared_ptr<SInternalFlagOverrideList> flagOverridesData(std::make_shared<SInternalFlagOverrideList>());
-    RestReqContext* ctx(createReqContext(flagOverridesData));
-    ctx->auth.append(httpKey);
-    ctx->successCallback = [flagOverridesData, successCallback]() {
-      successCallback(static_cast<SFlagOverrideList>(*flagOverridesData));
-    };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/flag/override", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(
+      BuildGetFlagOverridesRequest(request), RestAuth::ApiKey, nullptr, apiKey, successCallback, errorCallback,
+      retryConfig);
 }
 
 void SatoriRestClient::getFlagOverrides(
     SSessionPtr session,
     const SGetFlagsRequest& request,
     std::function<void(SFlagOverrideList)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-    setFlagsArgs(args, request);
-
-    std::shared_ptr<SInternalFlagOverrideList> flagOverridesData(std::make_shared<SInternalFlagOverrideList>());
-    RestReqContext* ctx(createReqContext(flagOverridesData));
-    setSessionAuth(ctx, session);
-    ctx->successCallback = [flagOverridesData, successCallback]() {
-      successCallback(static_cast<SFlagOverrideList>(*flagOverridesData));
-    };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/flag/override", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(
+      BuildGetFlagOverridesRequest(request), RestAuth::Session, session, "", successCallback, errorCallback,
+      retryConfig);
 }
 
 void SatoriRestClient::getLiveEvents(
     SSessionPtr session,
     const SGetLiveEventsRequest& request,
     std::function<void(SLiveEventList)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-
-    for (auto& name : request.names) {
-      if (!name.empty()) {
-        args.emplace("names", Nakama::encodeURIComponent(name));
-      }
-    }
-    for (auto& labels : request.labels) {
-      if (!labels.empty()) {
-        args.emplace("labels", Nakama::encodeURIComponent(labels));
-      }
-    }
-    if (request.past_run_count != 0) {
-      args.emplace("past_run_count", std::to_string(request.past_run_count));
-    }
-    if (request.future_run_count != 0) {
-      args.emplace("future_run_count", std::to_string(request.future_run_count));
-    }
-    if (request.start_time_sec != 0) {
-      args.emplace("start_time_sec", std::to_string(request.start_time_sec));
-    }
-    if (request.end_time_sec != 0) {
-      args.emplace("end_time_sec", std::to_string(request.end_time_sec));
-    }
-
-    std::shared_ptr<SInternalLiveEventList> liveEventsData(std::make_shared<SInternalLiveEventList>());
-    RestReqContext* ctx(createReqContext(liveEventsData));
-    setSessionAuth(ctx, session);
-    ctx->successCallback = [liveEventsData, successCallback]() {
-      successCallback(static_cast<SLiveEventList>(*liveEventsData));
-    };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/live-event", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(BuildGetLiveEventsRequest(request), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::joinLiveEvent(
     SSessionPtr session,
     const std::string& id,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(
-        ctx, Nakama::NHttpReqMethod::POST, "/v1/live-event/" + Nakama::encodeURIComponent(id) + "/participation", {});
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SJoinLiveEventRequest params;
+  params.id = id;
+  send(BuildJoinLiveEventRequest(params), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
+
+// --- identity & properties -----------------------------------------------------------------
 
 void SatoriRestClient::identify(
     SSessionPtr session,
@@ -510,68 +518,21 @@ void SatoriRestClient::identify(
     const std::unordered_map<std::string, std::string>& defaultProperties,
     const std::unordered_map<std::string, std::string>& customProperties,
     std::function<void(SSessionPtr)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    std::shared_ptr<SInternalSession> sessionData(std::make_shared<SInternalSession>());
-    RestReqContext* ctx = createReqContext(sessionData);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = [sessionData, successCallback]() { successCallback(sessionData); };
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("id", id, document.GetAllocator());
-
-    rapidjson::Value jsonDefaultProperties;
-    jsonDefaultProperties.SetObject();
-    for (auto& obj : defaultProperties) {
-      jsonDefaultProperties.AddMember(
-          rapidjson::Value(obj.first, document.GetAllocator()).Move(),
-          rapidjson::Value(obj.second, document.GetAllocator()).Move(), document.GetAllocator());
-    }
-    document.AddMember("default", std::move(jsonDefaultProperties), document.GetAllocator());
-
-    rapidjson::Value jsonCustomProperties;
-    jsonCustomProperties.SetObject();
-    for (auto& obj : customProperties) {
-      jsonCustomProperties.AddMember(
-          rapidjson::Value(obj.first, document.GetAllocator()).Move(),
-          rapidjson::Value(obj.second, document.GetAllocator()).Move(), document.GetAllocator());
-    }
-    document.AddMember("custom", std::move(jsonCustomProperties), document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::PUT, "/v1/identify", std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SIdentifyRequest params;
+  params.id = id;
+  params.default_ = toMap(defaultProperties);
+  params.custom = toMap(customProperties);
+  send(BuildIdentifyRequest(params), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::listIdentityProperties(
     SSessionPtr session,
     std::function<void(SProperties)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-
-    std::shared_ptr<SInternalProperties> propertiesData(std::make_shared<SInternalProperties>());
-    RestReqContext* ctx(createReqContext(propertiesData));
-    setSessionAuth(ctx, session);
-    ctx->successCallback = [propertiesData, successCallback]() {
-      successCallback(static_cast<SProperties>(*propertiesData));
-    };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/properties", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  send(BuildListPropertiesRequest(), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::updateProperties(
@@ -580,44 +541,18 @@ void SatoriRestClient::updateProperties(
     const std::unordered_map<std::string, std::string>& customProperties,
     const bool recompute,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    rapidjson::Value jsonDefaultProperties;
-    jsonDefaultProperties.SetObject();
-    for (auto& obj : defaultProperties) {
-      jsonDefaultProperties.AddMember(
-          rapidjson::Value(obj.first, document.GetAllocator()).Move(),
-          rapidjson::Value(obj.second, document.GetAllocator()).Move(), document.GetAllocator());
-    }
-    document.AddMember("default", std::move(jsonDefaultProperties), document.GetAllocator());
-
-    rapidjson::Value jsonCustomProperties;
-    jsonCustomProperties.SetObject();
-    for (auto& obj : customProperties) {
-      jsonCustomProperties.AddMember(
-          rapidjson::Value(obj.first, document.GetAllocator()).Move(),
-          rapidjson::Value(obj.second, document.GetAllocator()).Move(), document.GetAllocator());
-    }
-    document.AddMember("custom", std::move(jsonCustomProperties), document.GetAllocator());
-    document.AddMember("recompute", recompute, document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::PUT, "/v1/properties", std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SUpdatePropertiesRequest params;
+  params.default_ = toMap(defaultProperties);
+  params.custom = toMap(customProperties);
+  params.recompute = recompute;
+  send(
+      BuildUpdatePropertiesRequest(params), RestAuth::Session, session, "", successCallback, errorCallback,
+      retryConfig);
 }
+
+// --- messages ------------------------------------------------------------------------------
 
 void SatoriRestClient::getMessages(
     SSessionPtr session,
@@ -625,225 +560,39 @@ void SatoriRestClient::getMessages(
     bool forward,
     const std::string& cursor,
     std::function<void(SGetMessageListResponse)> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-
-    args.emplace("limit", std::to_string(limit));
-    args.emplace("forward", forward ? "true" : "false");
-    if (!cursor.empty()) {
-      args.emplace("cursor", Nakama::encodeURIComponent(cursor));
-    }
-
-    std::shared_ptr<SInternalGetMessageListResponse> messagesData(std::make_shared<SInternalGetMessageListResponse>());
-    RestReqContext* ctx(createReqContext(messagesData));
-    setSessionAuth(ctx, session);
-    ctx->successCallback = [messagesData, successCallback]() {
-      successCallback(static_cast<SGetMessageListResponse>(*messagesData));
-    };
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::GET, "/v1/message", "", std::move(args));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SGetMessageListRequest params;
+  params.limit = limit;
+  params.forward = forward;
+  params.cursor = cursor;
+  send(BuildGetMessageListRequest(params), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::updateMessage(
     SSessionPtr session,
     const std::string& messageId,
-    const Nakama::NTimestamp readTime,
-    const Nakama::NTimestamp consumeTime,
+    const int64_t readTime,
+    const int64_t consumeTime,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    rapidjson::Document document;
-    document.SetObject();
-
-    document.AddMember("read_time", readTime, document.GetAllocator());
-    document.AddMember("consume_time", consumeTime, document.GetAllocator());
-
-    std::string body = jsonDocToStr(document);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::PUT, "/v1/message/" + Nakama::encodeURIComponent(messageId), std::move(body));
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SUpdateMessageRequest params;
+  params.id = messageId;
+  params.readTime = readTime;
+  params.consumeTime = consumeTime;
+  send(BuildUpdateMessageRequest(params), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
 void SatoriRestClient::deleteMessage(
     SSessionPtr session,
     const std::string& messageId,
     std::function<void()> successCallback,
-    Nakama::ErrorCallback errorCallback) {
-  try {
-    NLOG_INFO("...");
-
-    Nakama::NHttpQueryArgs args;
-
-    RestReqContext* ctx = createReqContext(nullptr);
-    setSessionAuth(ctx, session);
-    ctx->successCallback = std::move(successCallback);
-    ctx->errorCallback = std::move(errorCallback);
-
-    sendReq(ctx, Nakama::NHttpReqMethod::DEL, "/v1/message/" + Nakama::encodeURIComponent(messageId), "");
-  } catch (std::exception& e) {
-    NLOG_ERROR("exception: " + std::string(e.what()));
-  }
+    Nakama::ErrorCallback errorCallback,
+    const SRetryConfig& retryConfig) {
+  SDeleteMessageRequest params;
+  params.id = messageId;
+  send(BuildDeleteMessageRequest(params), RestAuth::Session, session, "", successCallback, errorCallback, retryConfig);
 }
 
-RestReqContext* SatoriRestClient::createReqContext(std::shared_ptr<SFromJsonInterface> data) {
-  RestReqContext* ctx = new RestReqContext();
-  ctx->data = data;
-  _reqContexts.emplace(ctx);
-  return ctx;
-}
-
-void SatoriRestClient::setBasicAuth(RestReqContext* ctx) { ctx->auth.append(_basicAuthMetadata); }
-
-void SatoriRestClient::setSessionAuth(RestReqContext* ctx, const SSessionPtr session) {
-  ctx->auth.append("Bearer ").append(session->token);
-}
-
-void SatoriRestClient::sendReq(
-    RestReqContext* ctx,
-    Nakama::NHttpReqMethod method,
-    std::string&& path,
-    std::string&& body,
-    Nakama::NHttpQueryArgs&& args) {
-  if (ctx == nullptr) {
-    reqError(nullptr, Nakama::NError("Satori request context not found.", Nakama::ErrorCode::InternalError));
-    return;
-  }
-  Nakama::NHttpRequest req;
-
-  req.method = method;
-  req.path = std::move(path);
-  req.body = std::move(body);
-  req.queryArgs = std::move(args);
-
-  req.headers.emplace("Accept", "application/json");
-  req.headers.emplace("Content-Type", "application/json");
-  if (!ctx->auth.empty()) {
-    req.headers.emplace("Authorization", std::move(ctx->auth));
-  }
-
-  _httpClient->request(req, [this, ctx](Nakama::NHttpResponsePtr response) {
-    // TODO: Convert this boilerplate lambda back into a function that can be used from within Satori cpp. Boilerplate
-    // begins here	============
-    [&]() // void RestClient::onResponse(RestReqContext* reqContext, NHttpResponsePtr response)
-    {
-      auto it = _reqContexts.find(ctx);
-      if (it != _reqContexts.end()) {
-        if (response->statusCode == 200) { // OK
-          if (ctx && ctx->successCallback) {
-            bool ok = true;
-            if (ctx->data) {
-              ok = ctx->data->fromJson(response->body);
-              if (!ok) {
-                reqError(
-                    ctx, Nakama::NError(
-                             "Parse JSON failed for Satori. HTTP body: <<" + response->body + ">>",
-                             Nakama::ErrorCode::InternalError));
-              }
-            }
-
-            if (ok) {
-              ctx->successCallback();
-            }
-          }
-        } else {
-          std::string errMessage;
-          Nakama::ErrorCode code = Nakama::ErrorCode::Unknown;
-
-          if (response->statusCode == Nakama::InternalStatusCodes::CONNECTION_ERROR) {
-            code = Nakama::ErrorCode::ConnectionError;
-            errMessage.append("message: ").append(response->errorMessage);
-          } else if (response->statusCode == Nakama::InternalStatusCodes::CANCELLED_BY_USER) {
-            code = Nakama::ErrorCode::CancelledByUser;
-            errMessage.append("message: ").append(response->errorMessage);
-          } else if (response->statusCode == Nakama::InternalStatusCodes::INTERNAL_TRANSPORT_ERROR) {
-            code = Nakama::ErrorCode::InternalError;
-            errMessage.append("message: ").append(response->errorMessage);
-          } else if (!response->body.empty() && response->body[0] == '{') { // have to be JSON
-                                                                            /*
-                                                                             try {
-                                                                                    rapidjson::Document document;
-
-                                                                                    if (document.Parse(response->body).HasParseError()) {
-                                                                                            errMessage = "Parse JSON failed: " + response->body;
-                                                                                            code = Nakama::ErrorCode::InternalError;
-                                                                                    } else {
-                                                                                            auto& jsonMessage = document["message"];
-                                                                                            auto& jsonCode    = document["code"];
-
-                                                                                            if (jsonMessage.IsString()) {
-                                                                                                    errMessage.append("message: ").append(jsonMessage.GetString());
-                                                                                            }
-
-                                                                                            if (jsonCode.IsNumber()) {
-                                                                                                    int serverErrCode = jsonCode.GetInt();
-
-                                                                                                    switch (serverErrCode) {
-                                                                                                    case grpc::StatusCode::UNAVAILABLE      : code = ErrorCode::ConnectionError; break;
-                                                                                                    case grpc::StatusCode::INTERNAL         : code = ErrorCode::InternalError; break;
-                                                                                                    case grpc::StatusCode::NOT_FOUND        : code = ErrorCode::NotFound; break;
-                                                                                                    case grpc::StatusCode::ALREADY_EXISTS   : code = ErrorCode::AlreadyExists; break;
-                                                                                                    case grpc::StatusCode::INVALID_ARGUMENT : code = ErrorCode::InvalidArgument; break;
-                                                                                                    case grpc::StatusCode::UNAUTHENTICATED  : code = ErrorCode::Unauthenticated; break;
-                                                                                                    case grpc::StatusCode::PERMISSION_DENIED: code = ErrorCode::PermissionDenied; break;
-
-                                                                                                    default:
-                                                                                                            errMessage.append("\ncode: ").append(std::to_string(serverErrCode));
-                                                                                                            break;
-                                                                                                    }
-                                                                                            }
-                                                                                    }
-                                                                            } catch (std::exception& e) {
-                                                                                    NLOG_ERROR("exception: " + std::string(e.what()));
-                                                                            }
-                                                                            */
-          }
-
-          if (errMessage.empty()) {
-            errMessage.append("message: ").append(response->errorMessage);
-            errMessage.append("\nHTTP status: ").append(std::to_string(response->statusCode));
-            errMessage.append("\nbody: ").append(response->body);
-          }
-
-          reqError(ctx, Nakama::NError(std::move(errMessage), code));
-        }
-
-        delete ctx;
-        _reqContexts.erase(it);
-      } else {
-        reqError(nullptr, Nakama::NError("Not found satori request context.", Nakama::ErrorCode::InternalError));
-        delete ctx;
-      }
-    }();
-    // TODO: Convert this boilerplate lambda back into a function that can be used from within Satori cpp. Boilerplate
-    // ends here	============
-  });
-}
-
-void SatoriRestClient::reqError(RestReqContext* ctx, const Nakama::NError& error) const {
-  NLOG_ERROR(error);
-
-  if (ctx && ctx->errorCallback) {
-    ctx->errorCallback(error);
-  } else if (_defaultErrorCallback) {
-    _defaultErrorCallback(error);
-  } else {
-    NLOG_WARN("^ error not handled");
-  }
-}
 } // namespace Satori
