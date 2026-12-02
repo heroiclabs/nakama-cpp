@@ -25,6 +25,7 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
+#include "JsonUtil.h"
 #include "StrUtil.h"
 
 SATORI_NAMESPACE_BEGIN

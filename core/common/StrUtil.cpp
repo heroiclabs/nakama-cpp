@@ -23,8 +23,6 @@
 #include <sstream>
 
 #include <rapidjson/document.h>
-#include <rapidjson/stringbuffer.h>
-#include <rapidjson/writer.h>
 
 NAKAMA_NAMESPACE_BEGIN
 
@@ -204,13 +202,6 @@ std::string buildQueryString(const std::vector<std::pair<std::string, std::strin
     out += Nakama::encodeURIComponent(args[i].first) + '=' + Nakama::encodeURIComponent(args[i].second);
   }
   return out;
-}
-
-std::string jsonValueToString(const rapidjson::Value& val) {
-  rapidjson::StringBuffer buf;
-  rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
-  val.Accept(writer);
-  return buf.GetString();
 }
 
 void replaceInUrl(std::string& url, const std::string& key, const std::string& value) {
