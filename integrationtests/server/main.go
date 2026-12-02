@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/heroiclabs/nakama-common/runtime"
@@ -53,7 +54,42 @@ func InitModule(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runti
 		return fmt.Errorf("register rpc delete_tournament: %w", err)
 	}
 
+	// retry_test — Fail with UNAVAILABLE for the first fail_count calls per test_id
+	if err := initializer.RegisterRpc("retry_test", rpcRetryTest); err != nil {
+		return fmt.Errorf("register rpc retry_test: %w", err)
+	}
+
 	return nil
+}
+
+var (
+	retryAttemptsMu sync.Mutex
+	retryAttempts   = map[string]int{}
+)
+
+func rpcRetryTest(ctx context.Context, logger runtime.Logger, db *sql.DB, nk runtime.NakamaModule, payload string) (string, error) {
+	var input struct {
+		TestID    string `json:"test_id"`
+		FailCount int    `json:"fail_count"`
+	}
+	if err := json.Unmarshal([]byte(payload), &input); err != nil {
+		return "", runtime.NewError("invalid JSON payload", 3) // INVALID_ARGUMENT
+	}
+	if input.TestID == "" {
+		return "", runtime.NewError("missing test_id", 3) // INVALID_ARGUMENT
+	}
+
+	retryAttemptsMu.Lock()
+	retryAttempts[input.TestID]++
+	count := retryAttempts[input.TestID]
+	retryAttemptsMu.Unlock()
+
+	if count <= input.FailCount {
+		return "", runtime.NewError(fmt.Sprintf("transient failure %d/%d", count, input.FailCount), 14) // UNAVAILABLE
+	}
+
+	out, _ := json.Marshal(map[string]interface{}{"attempts": count})
+	return string(out), nil
 }
 
 // rpcEcho returns the payload as-is. If no payload, returns empty.
