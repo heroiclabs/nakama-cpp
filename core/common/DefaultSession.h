@@ -1,5 +1,5 @@
 /*
- * Copyright 2022 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,11 +18,15 @@
 
 #include "nakama-cpp/NSessionInterface.h"
 
-namespace Nakama {
+NAKAMA_NAMESPACE_BEGIN
 
 class DefaultSession : public NSessionInterface {
 public:
   DefaultSession(const std::string& token, const std::string& refreshToken, bool created);
+  
+  // Constructs session from the response body; nullptr if it's not valid JSON.
+  static NSessionPtr fromJson(const std::string& json);
+
   const std::string& getAuthToken() const override;
   const std::string& getRefreshToken() const override;
   bool isCreated() const override;
@@ -46,7 +50,7 @@ private:
   NTimestamp _expire_time = 0;
   NStringMap _variables;
   std::string _refresh_token;
-  NTimestamp _refresh_expire_time;
-  std::string jwtUnpack(std::string token);
+  NTimestamp _refresh_expire_time = 0;
 };
-} // namespace Nakama
+
+NAKAMA_NAMESPACE_END
