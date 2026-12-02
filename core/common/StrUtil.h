@@ -74,6 +74,22 @@ bool isStringStartsWith(const std::string& str, const std::string& prefix);
 // Definitely not fully compliant, but good enough for us
 std::optional<URLParts> ParseURL(const std::string& url);
 
+/**
+ * Get the decoded JSON payload of a JWT.
+ *
+ * @param token The JWT
+ * @return std::string The payload JSON; empty if the token is malformed
+ */
+std::string getJwtPayload(const std::string& token);
+
+/**
+ * Get the "exp" claim of a JWT.
+ *
+ * @param token The JWT
+ * @return NTimestamp Expiry in Unix milliseconds; 0 if the token is malformed
+ */
+NTimestamp getJwtExpiresAtMs(const std::string& token);
+
 NAKAMA_NAMESPACE_END
 
 uint64_t parseIso8601(const std::string& str);

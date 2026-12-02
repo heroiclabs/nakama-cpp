@@ -1,5 +1,5 @@
 /*
- * Copyright 2019 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,6 +17,7 @@
 #include "StrUtil.h"
 #include <google/protobuf/stubs/strutil.h>
 
+#include <cstdint>
 #include <optional>
 #include <regex>
 #include <sstream>
@@ -25,7 +26,7 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
-namespace Nakama {
+NAKAMA_NAMESPACE_BEGIN
 
 using namespace std;
 
@@ -106,90 +107,116 @@ std::optional<URLParts> ParseURL(const string& url) {
   return std::make_optional(parts);
 }
 
-} // namespace Nakama
+std::string getJwtPayload(const std::string& token) {
+  // The payload is the base64url-encoded segment between the first two '.'.
+  const size_t first = token.find('.');
+  if (first == string::npos) {
+    return {};
+  }
+  const size_t second = token.find('.', first + 1);
+  if (second == string::npos) {
+    return {};
+  }
+  return base64DecodeUrl(token.substr(first + 1, second - first - 1));
+}
+
+NTimestamp getJwtExpiresAtMs(const std::string& token) {
+  const std::string json = getJwtPayload(token);
+  if (json.empty()) {
+    return 0;
+  }
+
+  rapidjson::Document doc;
+  if (doc.Parse(json.c_str()).HasParseError() || !doc.IsObject() || !doc.HasMember("exp") || !doc["exp"].IsNumber()) {
+    return 0;
+  }
+  return static_cast<NTimestamp>(doc["exp"].GetInt64()) * 1000;
+}
+
+NAKAMA_NAMESPACE_END
 
 uint64_t parseIso8601(const std::string& str) {
-    int year = 0, month = 0, day = 0, hour = 0, min = 0, sec = 0;
-    if (sscanf(str.c_str(), "%d-%d-%dT%d:%d:%d", &year, &month, &day, &hour, &min, &sec) < 6) {
-        return 0;
-    }
+  int year = 0, month = 0, day = 0, hour = 0, min = 0, sec = 0;
+  if (sscanf(str.c_str(), "%d-%d-%dT%d:%d:%d", &year, &month, &day, &hour, &min, &sec) < 6) {
+    return 0;
+  }
 
-    int ms = 0;
-    auto dot = str.find('.');
-    if (dot != std::string::npos) {
-        std::string frac;
-        for (size_t i = dot + 1; i < str.size() && isdigit(str[i]); ++i) {
-            frac += str[i];
-        }
-        while (frac.size() < 3) {
-            frac += '0';
-        }
-        ms = std::stoi(frac.substr(0, 3));
+  int ms = 0;
+  auto dot = str.find('.');
+  if (dot != std::string::npos) {
+    std::string frac;
+    for (size_t i = dot + 1; i < str.size() && isdigit(str[i]); ++i) {
+      frac += str[i];
     }
+    while (frac.size() < 3) {
+      frac += '0';
+    }
+    ms = std::stoi(frac.substr(0, 3));
+  }
 
-    struct tm t = {};
-    t.tm_year = year - 1900;
-    t.tm_mon  = month - 1;
-    t.tm_mday = day;
-    t.tm_hour = hour;
-    t.tm_min  = min;
-    t.tm_sec  = sec;
+  struct tm t = {};
+  t.tm_year = year - 1900;
+  t.tm_mon = month - 1;
+  t.tm_mday = day;
+  t.tm_hour = hour;
+  t.tm_min = min;
+  t.tm_sec = sec;
 #ifdef _WIN32
-    time_t secs = _mkgmtime(&t);
+  time_t secs = _mkgmtime(&t);
 #else
-    time_t secs = timegm(&t);
+  time_t secs = timegm(&t);
 #endif
-    return static_cast<uint64_t>(secs) * 1000 + ms;
+  return static_cast<uint64_t>(secs) * 1000 + ms;
 }
 
 std::string timestampToIso8601(uint64_t ts) {
-    time_t secs = static_cast<time_t>(ts / 1000);
-    int ms = static_cast<int>(ts % 1000);
-    struct tm t = {};
+  time_t secs = static_cast<time_t>(ts / 1000);
+  int ms = static_cast<int>(ts % 1000);
+  struct tm t = {};
 #ifdef _WIN32
-    gmtime_s(&t, &secs);
+  gmtime_s(&t, &secs);
 #else
-    gmtime_r(&secs, &t);
+  gmtime_r(&secs, &t);
 #endif
-    char buf[32];
-    snprintf(
-        buf,
-        sizeof(buf),
-        "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ",
-        t.tm_year + 1900,
-        t.tm_mon + 1,
-        t.tm_mday,
-        t.tm_hour,
-        t.tm_min,
-        t.tm_sec,
-        ms
-    );
-    return buf;
+  char buf[64];
+  snprintf(
+      buf,
+	  sizeof(buf),
+      "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ",
+      t.tm_year + 1900,
+      t.tm_mon + 1,
+      t.tm_mday,
+      t.tm_hour,
+      t.tm_min,
+      t.tm_sec,
+      ms);
+  return buf;
 }
 
 std::string buildQueryString(const std::vector<std::pair<std::string, std::string>>& args) {
-    if (args.empty()) {
-        return {};
-    }
-    std::string out = "?";
-    for (size_t i = 0; i < args.size(); ++i) {
-        if (i > 0) out += '&';
-        out += Nakama::encodeURIComponent(args[i].first) + '=' + Nakama::encodeURIComponent(args[i].second);
-    }
-    return out;
+  if (args.empty()) {
+    return {};
+  }
+  std::string out = "?";
+  for (size_t i = 0; i < args.size(); ++i) {
+    if (i > 0)
+      out += '&';
+    out += Nakama::encodeURIComponent(args[i].first) + '=' + Nakama::encodeURIComponent(args[i].second);
+  }
+  return out;
 }
 
 std::string jsonValueToString(const rapidjson::Value& val) {
-    rapidjson::StringBuffer buf;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
-    val.Accept(writer);
-    return buf.GetString();
+  rapidjson::StringBuffer buf;
+  rapidjson::Writer<rapidjson::StringBuffer> writer(buf);
+  val.Accept(writer);
+  return buf.GetString();
 }
 
 void replaceInUrl(std::string& url, const std::string& key, const std::string& value) {
-    std::string placeholder = '{' + key + '}';
-    auto pos = url.find(placeholder);
-    if (pos != std::string::npos) {
-        url.replace(pos, placeholder.size(), Nakama::encodeURIComponent(value));
-    }
+  std::string placeholder = '{' + key + '}';
+  auto pos = url.find(placeholder);
+  if (pos != std::string::npos) {
+    url.replace(pos, placeholder.size(), Nakama::encodeURIComponent(value));
+  }
 }
