@@ -69,7 +69,7 @@ struct NRtUserPresence {
   /// Whether this presence generates persistent data/messages, if applicable for the stream type.
   bool persistence = false;
   /// A user-set status message for this stream, if applicable.
-  std::string status;
+  std::optional<std::string> status;
 
 };
 using NRtUserPresencePtr = std::shared_ptr<NRtUserPresence>;
@@ -215,7 +215,7 @@ struct NRtMatch {
   /// True if it's an server-managed authoritative match, false otherwise.
   bool authoritative = false;
   /// Match label, if any.
-  std::string label;
+  std::optional<std::string> label;
   /// The number of users currently in the match.
   int32_t size = 0;
   /// A reference to the current user's presence in the match.
@@ -409,7 +409,7 @@ using NRtStatusUnfollowPtr = std::shared_ptr<NRtStatusUnfollow>;
 /// Set the user's own status.
 struct NRtStatusUpdate {
   /// Status string to set, if not present the user will appear offline.
-  std::string status;
+  std::optional<std::string> status;
 
 };
 using NRtStatusUpdatePtr = std::shared_ptr<NRtStatusUpdate>;

@@ -553,10 +553,10 @@ NApiRequest BuildListMatchesRequest(const NListMatchesRequest& params) {
         std::vector<std::pair<std::string, std::string>> queryArgs;
         if (params.limit.has_value()) queryArgs.emplace_back("limit", std::to_string(params.limit.value()));
         if (params.authoritative.has_value()) queryArgs.emplace_back("authoritative", params.authoritative.value() ? "true" : "false");
-        if (!params.label.empty()) queryArgs.emplace_back("label", params.label);
+        if (params.label.has_value()) queryArgs.emplace_back("label", *params.label);
         if (params.minSize.has_value()) queryArgs.emplace_back("min_size", std::to_string(params.minSize.value()));
         if (params.maxSize.has_value()) queryArgs.emplace_back("max_size", std::to_string(params.maxSize.value()));
-        if (!params.query.empty()) queryArgs.emplace_back("query", params.query);
+        if (params.query.has_value()) queryArgs.emplace_back("query", *params.query);
         url += buildQueryString(queryArgs);
     }
 
@@ -577,8 +577,8 @@ NApiRequest BuildListPartiesRequest(const NListPartiesRequest& params) {
         std::vector<std::pair<std::string, std::string>> queryArgs;
         if (params.limit.has_value()) queryArgs.emplace_back("limit", std::to_string(params.limit.value()));
         if (params.open.has_value()) queryArgs.emplace_back("open", params.open.value() ? "true" : "false");
-        if (!params.query.empty()) queryArgs.emplace_back("query", params.query);
-        if (!params.cursor.empty()) queryArgs.emplace_back("cursor", params.cursor);
+        if (params.query.has_value()) queryArgs.emplace_back("query", *params.query);
+        if (params.cursor.has_value()) queryArgs.emplace_back("cursor", *params.cursor);
         url += buildQueryString(queryArgs);
     }
 

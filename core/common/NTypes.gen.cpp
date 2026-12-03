@@ -2123,8 +2123,8 @@ rapidjson::Value toJson(const NLeaderboardRecord& value, rapidjson::Document::Al
     if (!value.ownerId.empty()) {
         json.AddMember("owner_id", rapidjson::Value(value.ownerId.c_str(), allocator), allocator);
     }
-    if (!value.username.empty()) {
-        json.AddMember("username", rapidjson::Value(value.username.c_str(), allocator), allocator);
+    if (value.username.has_value()) {
+        json.AddMember("username", rapidjson::Value(value.username->c_str(), allocator), allocator);
     }
     if (value.score != 0) {
         auto s = std::to_string(value.score);
@@ -2632,8 +2632,8 @@ rapidjson::Value toJson(const NListMatchesRequest& value, rapidjson::Document::A
     if (value.authoritative.has_value()) {
         json.AddMember("authoritative", rapidjson::Value(value.authoritative.value()), allocator);
     }
-    if (!value.label.empty()) {
-        json.AddMember("label", rapidjson::Value(value.label.c_str(), allocator), allocator);
+    if (value.label.has_value()) {
+        json.AddMember("label", rapidjson::Value(value.label->c_str(), allocator), allocator);
     }
     if (value.minSize.has_value()) {
         json.AddMember("min_size", rapidjson::Value(value.minSize.value()), allocator);
@@ -2641,8 +2641,8 @@ rapidjson::Value toJson(const NListMatchesRequest& value, rapidjson::Document::A
     if (value.maxSize.has_value()) {
         json.AddMember("max_size", rapidjson::Value(value.maxSize.value()), allocator);
     }
-    if (!value.query.empty()) {
-        json.AddMember("query", rapidjson::Value(value.query.c_str(), allocator), allocator);
+    if (value.query.has_value()) {
+        json.AddMember("query", rapidjson::Value(value.query->c_str(), allocator), allocator);
     }
     return json;
 }
@@ -2949,8 +2949,8 @@ rapidjson::Value toJson(const NMatch& value, rapidjson::Document::AllocatorType&
         json.AddMember("match_id", rapidjson::Value(value.matchId.c_str(), allocator), allocator);
     }
     if (value.authoritative != decltype(value.authoritative){}) json.AddMember("authoritative", rapidjson::Value(value.authoritative), allocator);
-    if (!value.label.empty()) {
-        json.AddMember("label", rapidjson::Value(value.label.c_str(), allocator), allocator);
+    if (value.label.has_value()) {
+        json.AddMember("label", rapidjson::Value(value.label->c_str(), allocator), allocator);
     }
     if (value.size != decltype(value.size){}) json.AddMember("size", rapidjson::Value(value.size), allocator);
     if (value.tickRate != decltype(value.tickRate){}) json.AddMember("tick_rate", rapidjson::Value(value.tickRate), allocator);
@@ -3698,23 +3698,23 @@ void fromJson(const rapidjson::Value& json, NUpdateAccountRequest& result) {
 
 rapidjson::Value toJson(const NUpdateAccountRequest& value, rapidjson::Document::AllocatorType& allocator) {
     rapidjson::Value json(rapidjson::kObjectType);
-    if (!value.username.empty()) {
-        json.AddMember("username", rapidjson::Value(value.username.c_str(), allocator), allocator);
+    if (value.username.has_value()) {
+        json.AddMember("username", rapidjson::Value(value.username->c_str(), allocator), allocator);
     }
-    if (!value.displayName.empty()) {
-        json.AddMember("display_name", rapidjson::Value(value.displayName.c_str(), allocator), allocator);
+    if (value.displayName.has_value()) {
+        json.AddMember("display_name", rapidjson::Value(value.displayName->c_str(), allocator), allocator);
     }
-    if (!value.avatarUrl.empty()) {
-        json.AddMember("avatar_url", rapidjson::Value(value.avatarUrl.c_str(), allocator), allocator);
+    if (value.avatarUrl.has_value()) {
+        json.AddMember("avatar_url", rapidjson::Value(value.avatarUrl->c_str(), allocator), allocator);
     }
-    if (!value.langTag.empty()) {
-        json.AddMember("lang_tag", rapidjson::Value(value.langTag.c_str(), allocator), allocator);
+    if (value.langTag.has_value()) {
+        json.AddMember("lang_tag", rapidjson::Value(value.langTag->c_str(), allocator), allocator);
     }
-    if (!value.location.empty()) {
-        json.AddMember("location", rapidjson::Value(value.location.c_str(), allocator), allocator);
+    if (value.location.has_value()) {
+        json.AddMember("location", rapidjson::Value(value.location->c_str(), allocator), allocator);
     }
-    if (!value.timezone.empty()) {
-        json.AddMember("timezone", rapidjson::Value(value.timezone.c_str(), allocator), allocator);
+    if (value.timezone.has_value()) {
+        json.AddMember("timezone", rapidjson::Value(value.timezone->c_str(), allocator), allocator);
     }
     return json;
 }
@@ -3752,17 +3752,17 @@ rapidjson::Value toJson(const NUpdateGroupRequest& value, rapidjson::Document::A
     if (!value.groupId.empty()) {
         json.AddMember("group_id", rapidjson::Value(value.groupId.c_str(), allocator), allocator);
     }
-    if (!value.name.empty()) {
-        json.AddMember("name", rapidjson::Value(value.name.c_str(), allocator), allocator);
+    if (value.name.has_value()) {
+        json.AddMember("name", rapidjson::Value(value.name->c_str(), allocator), allocator);
     }
-    if (!value.description.empty()) {
-        json.AddMember("description", rapidjson::Value(value.description.c_str(), allocator), allocator);
+    if (value.description.has_value()) {
+        json.AddMember("description", rapidjson::Value(value.description->c_str(), allocator), allocator);
     }
-    if (!value.langTag.empty()) {
-        json.AddMember("lang_tag", rapidjson::Value(value.langTag.c_str(), allocator), allocator);
+    if (value.langTag.has_value()) {
+        json.AddMember("lang_tag", rapidjson::Value(value.langTag->c_str(), allocator), allocator);
     }
-    if (!value.avatarUrl.empty()) {
-        json.AddMember("avatar_url", rapidjson::Value(value.avatarUrl.c_str(), allocator), allocator);
+    if (value.avatarUrl.has_value()) {
+        json.AddMember("avatar_url", rapidjson::Value(value.avatarUrl->c_str(), allocator), allocator);
     }
     if (value.open.has_value()) {
         json.AddMember("open", rapidjson::Value(value.open.value()), allocator);
@@ -4670,11 +4670,11 @@ rapidjson::Value toJson(const NListPartiesRequest& value, rapidjson::Document::A
     if (value.open.has_value()) {
         json.AddMember("open", rapidjson::Value(value.open.value()), allocator);
     }
-    if (!value.query.empty()) {
-        json.AddMember("query", rapidjson::Value(value.query.c_str(), allocator), allocator);
+    if (value.query.has_value()) {
+        json.AddMember("query", rapidjson::Value(value.query->c_str(), allocator), allocator);
     }
-    if (!value.cursor.empty()) {
-        json.AddMember("cursor", rapidjson::Value(value.cursor.c_str(), allocator), allocator);
+    if (value.cursor.has_value()) {
+        json.AddMember("cursor", rapidjson::Value(value.cursor->c_str(), allocator), allocator);
     }
     return json;
 }

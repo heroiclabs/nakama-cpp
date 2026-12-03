@@ -832,7 +832,7 @@ struct NLeaderboardRecord {
   /// The ID of the score owner, usually a user or group.
   std::string ownerId;
   /// The username of the score owner, if the owner is a user.
-  std::string username;
+  std::optional<std::string> username;
   /// The score value.
   int64_t score = 0;
   /// An optional subscore value.
@@ -1028,13 +1028,13 @@ struct NListMatchesRequest {
   /// Authoritative or relayed matches.
   std::optional<bool> authoritative;
   /// Label filter.
-  std::string label;
+  std::optional<std::string> label;
   /// Minimum user count.
   std::optional<int32_t> minSize;
   /// Maximum user count.
   std::optional<int32_t> maxSize;
   /// Arbitrary label query.
-  std::string query;
+  std::optional<std::string> query;
 
 };
 using NListMatchesRequestPtr = std::shared_ptr<NListMatchesRequest>;
@@ -1144,7 +1144,7 @@ struct NMatch {
   /// True if it's an server-managed authoritative match, false otherwise.
   bool authoritative = false;
   /// Match label, if any.
-  std::string label;
+  std::optional<std::string> label;
   /// Current number of users in the match.
   int32_t size = 0;
   /// Tick Rate
@@ -1412,17 +1412,17 @@ using NTournamentRecordListPtr = std::shared_ptr<NTournamentRecordList>;
 /// Update a user's account details.
 struct NUpdateAccountRequest {
   /// The username of the user's account.
-  std::string username;
+  std::optional<std::string> username;
   /// The display name of the user.
-  std::string displayName;
+  std::optional<std::string> displayName;
   /// A URL for an avatar image.
-  std::string avatarUrl;
+  std::optional<std::string> avatarUrl;
   /// The language expected to be a tag which follows the BCP-47 spec.
-  std::string langTag;
+  std::optional<std::string> langTag;
   /// The location set by the user.
-  std::string location;
+  std::optional<std::string> location;
   /// The timezone set by the user.
-  std::string timezone;
+  std::optional<std::string> timezone;
 
 };
 using NUpdateAccountRequestPtr = std::shared_ptr<NUpdateAccountRequest>;
@@ -1432,13 +1432,13 @@ struct NUpdateGroupRequest {
   /// The ID of the group to update.
   std::string groupId;
   /// Name.
-  std::string name;
+  std::optional<std::string> name;
   /// Description string.
-  std::string description;
+  std::optional<std::string> description;
   /// Lang tag.
-  std::string langTag;
+  std::optional<std::string> langTag;
   /// Avatar URL.
-  std::string avatarUrl;
+  std::optional<std::string> avatarUrl;
   /// Open is true if anyone should be allowed to join, or false if joins must be approved by a group admin.
   std::optional<bool> open;
 
@@ -1770,9 +1770,9 @@ struct NListPartiesRequest {
   /// Optionally filter by open/closed parties.
   std::optional<bool> open;
   /// Arbitrary label query.
-  std::string query;
+  std::optional<std::string> query;
   /// Cursor for the next page of results, if any.
-  std::string cursor;
+  std::optional<std::string> cursor;
 
 };
 using NListPartiesRequestPtr = std::shared_ptr<NListPartiesRequest>;
