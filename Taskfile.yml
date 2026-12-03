@@ -1,37 +1,62 @@
 version: "3"
 silent: true
 
-tasks:
-  configure:
-    desc: Configure CMake with test support
-    cmds:
-      - cmd: cmake --preset macosx-universal -DBUILD_TESTING=ON
-        platforms: [darwin]
-      - cmd: cmake --preset win-x64 -DBUILD_TESTING=ON
-        platforms: [windows]
-      - cmd: cmake --preset linux-amd64 -DBUILD_TESTING=ON
-        platforms: [linux]
+vars:
+  BUILD_CONFIG: '{{.BUILD_CONFIG | default "MinSizeRel"}}'
 
-  build:
-    desc: Build the test binary
-    deps: [configure]
+tasks:
+  codegen:
+    desc: Generate types and request builders with kikai (set KIKAI_DIR to a local kikai checkout)
+    requires:
+      vars: [KIKAI_DIR]
+    vars:
+      OUT: '{{.KIKAI_DIR}}/out/sdk/cpp'
+      INCLUDE: interface/include/nakama-cpp
+      COMMON: core/common
+      SATORI: satori-cpp/src
     cmds:
-      - cmd: >-
-          cmake --build build/macosx-universal
-          --target nakama-sdk-test
-          --config MinSizeRel
-          -- CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
-        platforms: [darwin]
-      - cmd: >-
-          cmake --build build/win-x64
-          --target nakama-sdk-test
-          --config MinSizeRel
-        platforms: [windows]
-      - cmd: >-
-          cmake --build build/linux-amd64
-          --target nakama-sdk-test
-          --config MinSizeRel
-        platforms: [linux]
+      - task --dir "{{.KIKAI_DIR}}" --force generate-sdk-cpp
+      - cp "{{.OUT}}/NTypes.gen.h" "{{.OUT}}/NRtTypes.gen.h" "{{.OUT}}/NLowLevelApi.gen.h" "{{.INCLUDE}}/"
+      - cp "{{.OUT}}/STypes.gen.h" "{{.OUT}}/SLowLevelApi.gen.h" "{{.INCLUDE}}/satori/"
+      - cp "{{.OUT}}/NTypes.json.gen.h" "{{.OUT}}/NTypes.gen.cpp" "{{.OUT}}/NLowLevelApi.gen.cpp" "{{.COMMON}}/"
+      - cp "{{.OUT}}/NTypes.proto.gen.h" "{{.OUT}}/NTypes.proto.gen.cpp" "{{.COMMON}}/"
+      - cp "{{.OUT}}/NRtTypes.proto.gen.h" "{{.OUT}}/NRtTypes.proto.gen.cpp" "{{.COMMON}}/"
+      - cp "{{.OUT}}/STypes.json.gen.h" "{{.OUT}}/STypes.gen.cpp" "{{.OUT}}/SLowLevelApi.gen.cpp" "{{.SATORI}}/"
+
+  build:linux-amd64:
+    desc: Build and install the SDK for Linux into out/linux-amd64
+    cmds:
+      - rm -rf out/linux-amd64
+      - cmake --preset=linux-amd64 -DBUILD_EXAMPLES=OFF
+      - cmake --build build/linux-amd64 --target install --config {{.BUILD_CONFIG}} --verbose
+
+  build:win-x64:
+    desc: Build and install the SDK for Windows x64 into out/win-x64
+    cmds:
+      - rm -rf out/win-x64
+      - cmake --preset=win-x64 -DBUILD_EXAMPLES=OFF
+      - cmake --build build/win-x64 --target install --config {{.BUILD_CONFIG}} --verbose
+
+  build:ios-arm64:
+    desc: Build and install the SDK for iOS into out/ios-arm64
+    cmds:
+      - rm -rf out/ios-arm64
+      - cmake --preset=ios-arm64 -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF
+      - cmake --build build/ios-arm64 --target install --config {{.BUILD_CONFIG}} --verbose
+
+  build:macos-universal:
+    desc: Build and install the SDK for macOS (universal) into out/macosx-universal
+    cmds:
+      - rm -rf out/macosx-universal
+      - cmake --preset=macosx-universal -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF
+      - cmake --build build/macosx-universal --target install --config {{.BUILD_CONFIG}} --verbose
+
+  build:android:
+    desc: Build the Android AAR (android/nakama-sdk/build/outputs/aar/nakama-sdk-release.aar)
+    dir: android
+    cmds:
+      - ./gradlew bundleReleaseAar
+      - echo "Built ./android/nakama-sdk/build/outputs/aar/nakama-sdk-release.aar"
 
   server:up:
     desc: Start the Nakama test server
@@ -43,24 +68,45 @@ tasks:
     cmds:
       - docker compose -f integrationtests/server/docker-compose.yml down
 
-  server:logs:
-    desc: Tail Nakama server logs
-    cmds:
-      - docker compose -f integrationtests/server/docker-compose.yml logs -f nakama
 
   test:
-    desc: Build and run integration tests (starts server automatically)
-    deps: [build]
+    desc: Build and run integration tests for the current platform (starts server automatically)
     cmds:
-      - docker compose -f integrationtests/server/docker-compose.yml up -d --build --wait
-      - cmd: cp build/win-x64/MinSizeRel/*.dll build/win-x64/integrationtests/MinSizeRel/ 2>/dev/null || true
-        platforms: [windows]
-      - cmd: build/macosx-universal/integrationtests/MinSizeRel/nakama-sdk-test.app/Contents/MacOS/nakama-sdk-test
+      - task: test:mac
         platforms: [darwin]
-      - cmd: build/win-x64/integrationtests/MinSizeRel/nakama-sdk-test.exe
+      - task: test:windows
         platforms: [windows]
-      - cmd: build/linux-amd64/integrationtests/MinSizeRel/nakama-sdk-test
+      - task: test:linux
         platforms: [linux]
+
+  test:linux:
+    desc: Build and run integration tests on Linux (starts server automatically)
+    cmds:
+      - task: server:up
+      - cmake --preset linux-amd64 -DBUILD_TESTING=ON
+      - cmake --build build/linux-amd64 --target nakama-sdk-test --config MinSizeRel
+      - build/linux-amd64/integrationtests/MinSizeRel/nakama-sdk-test
+
+  test:windows:
+    desc: Build and run integration tests on Windows (starts server automatically)
+    cmds:
+      - task: server:up
+      - cmake --preset win-x64 -DBUILD_TESTING=ON
+      - cmake --build build/win-x64 --target nakama-sdk-test --config MinSizeRel
+      - cp build/win-x64/MinSizeRel/*.dll build/win-x64/integrationtests/MinSizeRel/
+      - build/win-x64/integrationtests/MinSizeRel/nakama-sdk-test.exe
+
+  test:mac:
+    desc: Build and run integration tests on macOS (starts server automatically)
+    cmds:
+      - task: server:up
+      - cmake --preset macosx-universal -DBUILD_TESTING=ON
+      - >-
+        cmake --build build/macosx-universal
+        --target nakama-sdk-test
+        --config MinSizeRel
+        -- CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+      - build/macosx-universal/integrationtests/MinSizeRel/nakama-sdk-test.app/Contents/MacOS/nakama-sdk-test
 
   test-android:
     desc: Build and run Android integration tests (optional DEVICE=<adb-serial>, ABI=arm64-v8a|armeabi-v7a)
