@@ -26,8 +26,7 @@
 
 SATORI_NAMESPACE_BEGIN
 
-DefaultSession::DefaultSession(
-    const std::string& token, const std::string& refreshToken, const SProperties& properties)
+DefaultSession::DefaultSession(const std::string& token, const std::string& refreshToken, const SProperties& properties)
     : _token(token), _properties(properties), _refresh_token(refreshToken) {
   _create_time = Nakama::getUnixTimestampMs();
 

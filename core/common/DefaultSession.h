@@ -23,7 +23,7 @@ NAKAMA_NAMESPACE_BEGIN
 class DefaultSession : public NSessionInterface {
 public:
   DefaultSession(const std::string& token, const std::string& refreshToken, bool created);
-  
+
   // Constructs session from the response body; nullptr if it's not valid JSON.
   static NSessionPtr fromJson(const std::string& json);
 
