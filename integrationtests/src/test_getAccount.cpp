@@ -72,6 +72,23 @@ void test_updateAccountAllFields() {
   }
 }
 
+void test_updateAccountClearField() {
+  NTest test(__func__, true);
+  test.runTest();
+
+  try {
+    auto session = test.client->authenticateCustomAsync(TestGuid::newGuid(), "", true).get();
+    test.addSession(session);
+    test.client->updateAccountAsync(session, std::nullopt, "TestDisplay", std::nullopt, std::nullopt, "US").get();
+    test.client->updateAccountAsync(session, std::nullopt, std::string()).get();
+    NAccount account = test.client->getAccountAsync(session).get();
+    test.stopTest(account.user.displayName.empty() && account.user.location == "US");
+  } catch (const std::exception& e) {
+    NLOG_INFO("test failed: " + std::string(e.what()));
+    test.stopTest(false);
+  }
+}
+
 void test_getAccountDetails() {
   NTest test(__func__, true);
   test.runTest();
@@ -90,6 +107,7 @@ void test_getAccountDetails() {
 void test_getAccount() {
   test_getAccountAndUpdate();
   test_updateAccountAllFields();
+  test_updateAccountClearField();
   test_getAccountDetails();
 }
 
