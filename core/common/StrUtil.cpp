@@ -55,17 +55,22 @@ Base64Buffer base64DecodeUrl(const std::string& base64str) {
 }
 
 std::string encodeURIComponent(std::string decoded) {
-  std::ostringstream oss;
-  std::regex r("[-.0-9A-Za-z_~]");
+  static const char hex[] = "0123456789ABCDEF";
+  std::string encoded;
+  encoded.reserve(decoded.size() * 3);
 
-  for (char c : decoded) {
-    if (std::regex_match(std::string(1, c), r)) {
-      oss << c;
+  for (unsigned char c : decoded) {
+    const bool unreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+                            c == '.' || c == '_' || c == '~';
+    if (unreserved) {
+      encoded += static_cast<char>(c);
     } else {
-      oss << '%' << std::uppercase << std::hex << static_cast<uint16_t>(0xff & c);
+      encoded += '%';
+      encoded += hex[c >> 4];
+      encoded += hex[c & 0x0F];
     }
   }
-  return oss.str();
+  return encoded;
 }
 
 bool isStringStartsWith(const string& str, const string& prefix) {
@@ -118,18 +123,23 @@ std::string getJwtPayload(const std::string& token) {
   return base64DecodeUrl(token.substr(first + 1, second - first - 1));
 }
 
-NTimestamp getJwtExpiresAtMs(const std::string& token) {
+static NTimestamp getJwtSecondsClaimMs(const std::string& token, const char* claim) {
   const std::string json = getJwtPayload(token);
   if (json.empty()) {
     return 0;
   }
 
   rapidjson::Document doc;
-  if (doc.Parse(json.c_str()).HasParseError() || !doc.IsObject() || !doc.HasMember("exp") || !doc["exp"].IsNumber()) {
+  if (doc.Parse(json.c_str()).HasParseError() || !doc.IsObject() || !doc.HasMember(claim) ||
+      !doc[claim].IsNumber()) {
     return 0;
   }
-  return static_cast<NTimestamp>(doc["exp"].GetInt64()) * 1000;
+  return static_cast<NTimestamp>(doc[claim].GetInt64()) * 1000;
 }
+
+NTimestamp getJwtExpiresAtMs(const std::string& token) { return getJwtSecondsClaimMs(token, "exp"); }
+
+NTimestamp getJwtIssuedAtMs(const std::string& token) { return getJwtSecondsClaimMs(token, "iat"); }
 
 NAKAMA_NAMESPACE_END
 
@@ -178,16 +188,8 @@ std::string timestampToIso8601(uint64_t ts) {
 #endif
   char buf[64];
   snprintf(
-      buf,
-	  sizeof(buf),
-      "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ",
-      t.tm_year + 1900,
-      t.tm_mon + 1,
-      t.tm_mday,
-      t.tm_hour,
-      t.tm_min,
-      t.tm_sec,
-      ms);
+      buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02d.%03dZ", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour,
+      t.tm_min, t.tm_sec, ms);
   return buf;
 }
 

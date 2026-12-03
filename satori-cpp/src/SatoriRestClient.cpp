@@ -19,6 +19,7 @@
 #include "DefaultSession.h"
 #include "STypes.json.gen.h"
 #include "StrUtil.h"
+#include "grpc_status_code_enum.h"
 #include "nakama-cpp/NUtils.h"
 #include "nakama-cpp/NakamaVersion.h"
 #include "nakama-cpp/satori/SLowLevelApi.gen.h"
@@ -85,6 +86,47 @@ Nakama::NError toError(const Nakama::NHttpResponse& response) {
   } else if (response.statusCode == Nakama::InternalStatusCodes::INTERNAL_TRANSPORT_ERROR) {
     code = Nakama::ErrorCode::InternalError;
     errMessage.append("message: ").append(response.errorMessage);
+  } else if (!response.body.empty() && response.body[0] == '{') {
+    rapidjson::Document document;
+    if (document.Parse(response.body).HasParseError()) {
+      errMessage = "Parse JSON failed: " + response.body;
+      code = Nakama::ErrorCode::InternalError;
+    } else {
+      if (document.HasMember("message") && document["message"].IsString()) {
+        errMessage.append("message: ").append(document["message"].GetString());
+      }
+
+      if (document.HasMember("code") && document["code"].IsNumber()) {
+        int serverErrCode = document["code"].GetInt();
+
+        switch (serverErrCode) {
+          case grpc::StatusCode::UNAVAILABLE:
+            code = Nakama::ErrorCode::ConnectionError;
+            break;
+          case grpc::StatusCode::INTERNAL:
+            code = Nakama::ErrorCode::InternalError;
+            break;
+          case grpc::StatusCode::NOT_FOUND:
+            code = Nakama::ErrorCode::NotFound;
+            break;
+          case grpc::StatusCode::ALREADY_EXISTS:
+            code = Nakama::ErrorCode::AlreadyExists;
+            break;
+          case grpc::StatusCode::INVALID_ARGUMENT:
+            code = Nakama::ErrorCode::InvalidArgument;
+            break;
+          case grpc::StatusCode::UNAUTHENTICATED:
+            code = Nakama::ErrorCode::Unauthenticated;
+            break;
+          case grpc::StatusCode::PERMISSION_DENIED:
+            code = Nakama::ErrorCode::PermissionDenied;
+            break;
+          default:
+            errMessage.append("\ncode: ").append(std::to_string(serverErrCode));
+            break;
+        }
+      }
+    }
   }
 
   if (errMessage.empty()) {
@@ -181,20 +223,24 @@ void SatoriRestClient::send(
   using Value = std::decay_t<T>;
   auto onSuccess = [callback](const std::string& body) {
     Value value;
-    if constexpr (std::is_same_v<Value, SSessionPtr>) {
-      value = DefaultSession::fromJson(body);
-      if (!value)
-        return false;
-    } else {
-      rapidjson::Document doc;
-      if (doc.Parse(body.c_str()).HasParseError() || !doc.IsObject())
-        return false;
-      if constexpr (IsSharedPtr<Value>::value) {
-        value = std::make_shared<typename Value::element_type>();
-        fromJson(doc, *value);
+    try {
+      if constexpr (std::is_same_v<Value, SSessionPtr>) {
+        value = DefaultSession::fromJson(body);
+        if (!value)
+          return false;
       } else {
-        fromJson(doc, value);
+        rapidjson::Document doc;
+        if (doc.Parse(body.c_str()).HasParseError() || !doc.IsObject())
+          return false;
+        if constexpr (IsSharedPtr<Value>::value) {
+          value = std::make_shared<typename Value::element_type>();
+          fromJson(doc, *value);
+        } else {
+          fromJson(doc, value);
+        }
       }
+    } catch (const std::exception&) {
+      return false;
     }
     if (callback)
       callback(value);
@@ -251,10 +297,16 @@ void SatoriRestClient::sendInternal(
 
 void SatoriRestClient::dispatch(const RestRequestPtr& request) {
   const SSessionPtr& session = request->session;
-  const bool needsRefresh =
-      request->auth == RestAuth::Session && !session->getRefreshToken().empty() &&
-      session->isExpired(
-          Nakama::getUnixTimestampMs() + std::chrono::milliseconds(SRetryConfig::SESSION_REFRESH_BUFFER).count());
+  bool needsRefresh = false;
+  if (request->auth == RestAuth::Session && !session->getRefreshToken().empty()) {
+    STimestamp issuedAt = Nakama::getJwtIssuedAtMs(session->getAuthToken());
+    if (issuedAt == 0)
+      issuedAt = session->getCreateTime();
+    const int64_t lifetimeMs = static_cast<int64_t>(session->getExpireTime()) - static_cast<int64_t>(issuedAt);
+    const int64_t bufferMs =
+        std::clamp<int64_t>(lifetimeMs / 2, 0, std::chrono::milliseconds(SRetryConfig::SESSION_REFRESH_BUFFER).count());
+    needsRefresh = session->isExpired(Nakama::getUnixTimestampMs() + bufferMs);
+  }
 
   if (!needsRefresh) {
     sendHttp(request);
@@ -384,9 +436,15 @@ void SatoriRestClient::authenticateRefresh(
     std::function<void(SSessionPtr)> successCallback,
     Nakama::ErrorCallback errorCallback,
     const SRetryConfig& retryConfig) {
+  if (!session) {
+    auto request = std::make_shared<RestRequest>();
+    request->onError = errorCallback;
+    fail(request, Nakama::NError("Session is required.", Nakama::ErrorCode::InvalidArgument));
+    return;
+  }
+
   SAuthenticateRefreshRequest params;
-  if (session)
-    params.refreshToken = session->getRefreshToken();
+  params.refreshToken = session->getRefreshToken();
   send(
       BuildAuthenticateRefreshRequest(params), RestAuth::Basic, nullptr, "", successCallback, errorCallback,
       retryConfig);

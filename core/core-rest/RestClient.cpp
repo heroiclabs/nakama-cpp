@@ -220,20 +220,24 @@ void RestClient::send(
   using Value = std::decay_t<T>;
   auto onSuccess = [callback](const std::string& body) {
     Value value;
-    if constexpr (std::is_same_v<Value, NSessionPtr>) {
-      value = DefaultSession::fromJson(body);
-      if (!value)
-        return false;
-    } else {
-      rapidjson::Document doc;
-      if (doc.Parse(body.c_str()).HasParseError() || !doc.IsObject())
-        return false;
-      if constexpr (IsSharedPtr<Value>::value) {
-        value = std::make_shared<typename Value::element_type>();
-        fromJson(doc, *value);
+    try {
+      if constexpr (std::is_same_v<Value, NSessionPtr>) {
+        value = DefaultSession::fromJson(body);
+        if (!value)
+          return false;
       } else {
-        fromJson(doc, value);
+        rapidjson::Document doc;
+        if (doc.Parse(body.c_str()).HasParseError() || !doc.IsObject())
+          return false;
+        if constexpr (IsSharedPtr<Value>::value) {
+          value = std::make_shared<typename Value::element_type>();
+          fromJson(doc, *value);
+        } else {
+          fromJson(doc, value);
+        }
       }
+    } catch (const std::exception&) {
+      return false;
     }
     if (callback)
       callback(value);
@@ -283,10 +287,16 @@ void RestClient::sendInternal(
 
 void RestClient::dispatch(const RestRequestPtr& request) {
   const NSessionPtr& session = request->session;
-  const bool needsRefresh =
-      request->auth == RestAuth::Session && !session->getRefreshToken().empty() &&
-      session->isExpired(
-          getUnixTimestampMs() + std::chrono::milliseconds(NRetryConfig::SESSION_REFRESH_BUFFER).count());
+  bool needsRefresh = false;
+  if (request->auth == RestAuth::Session && !session->getRefreshToken().empty()) {
+    NTimestamp issuedAt = getJwtIssuedAtMs(session->getAuthToken());
+    if (issuedAt == 0)
+      issuedAt = session->getCreateTime();
+    const int64_t lifetimeMs = static_cast<int64_t>(session->getExpireTime()) - static_cast<int64_t>(issuedAt);
+    const int64_t bufferMs =
+        std::clamp<int64_t>(lifetimeMs / 2, 0, std::chrono::milliseconds(NRetryConfig::SESSION_REFRESH_BUFFER).count());
+    needsRefresh = session->isExpired(getUnixTimestampMs() + bufferMs);
+  }
 
   if (!needsRefresh) {
     sendHttp(request);
@@ -811,12 +821,12 @@ void RestClient::updateAccount(
     ErrorCallback errorCallback,
     const NRetryConfig& retryConfig) {
   NUpdateAccountRequest params;
-  params.username = username.value_or("");
-  params.displayName = displayName.value_or("");
-  params.avatarUrl = avatarUrl.value_or("");
-  params.langTag = langTag.value_or("");
-  params.location = location.value_or("");
-  params.timezone = timezone.value_or("");
+  params.username = username;
+  params.displayName = displayName;
+  params.avatarUrl = avatarUrl;
+  params.langTag = langTag;
+  params.location = location;
+  params.timezone = timezone;
   send(BuildUpdateAccountRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
 
@@ -1091,10 +1101,10 @@ void RestClient::updateGroup(
     const NRetryConfig& retryConfig) {
   NUpdateGroupRequest params;
   params.groupId = groupId;
-  params.name = name.value_or("");
-  params.description = description.value_or("");
-  params.avatarUrl = avatarUrl.value_or("");
-  params.langTag = langTag.value_or("");
+  params.name = name;
+  params.description = description;
+  params.avatarUrl = avatarUrl;
+  params.langTag = langTag;
   params.open = open;
   send(BuildUpdateGroupRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }
@@ -1277,8 +1287,8 @@ void RestClient::listMatches(
   params.minSize = min_size;
   params.maxSize = max_size;
   params.limit = limit;
-  params.label = label.value_or("");
-  params.query = query.value_or("");
+  params.label = label;
+  params.query = query;
   params.authoritative = authoritative;
   send(BuildListMatchesRequest(params), RestAuth::Session, session, successCallback, errorCallback, retryConfig);
 }

@@ -89,6 +89,14 @@ std::string getJwtPayload(const std::string& token);
  */
 NTimestamp getJwtExpiresAtMs(const std::string& token);
 
+/**
+ * The "iat" claim of a JWT.
+ *
+ * @param token The JWT
+ * @return NTimestamp Issue time in Unix milliseconds; 0 if absent or the token is malformed
+ */
+NTimestamp getJwtIssuedAtMs(const std::string& token);
+
 NAKAMA_NAMESPACE_END
 
 uint64_t parseIso8601(const std::string& str);

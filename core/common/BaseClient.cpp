@@ -780,7 +780,7 @@ std::future<NLeaderboardRecord> BaseClient::writeTournamentRecordAsync(
     const NRetryConfig& retryConfig) {
   auto promise = std::make_shared<std::promise<NLeaderboardRecord>>();
 
-  writeLeaderboardRecord(
+  writeTournamentRecord(
       session, tournamentId, score, subscore, metadata,
       [=](NLeaderboardRecord recordList) { promise->set_value(recordList); },
       [=](const NError& error) { promise->set_exception(std::make_exception_ptr<NException>(error)); }, retryConfig);

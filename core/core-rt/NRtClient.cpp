@@ -15,10 +15,10 @@
  */
 
 #include "NRtClient.h"
-#include "NTypes.proto.gen.h"
-#include "NRtTypes.proto.gen.h"
 #include "NRtClientProtocol_Json.h"
 #include "NRtClientProtocol_Protobuf.h"
+#include "NRtTypes.proto.gen.h"
+#include "NTypes.proto.gen.h"
 #include "StrUtil.h"
 #include "nakama-cpp/NUtils.h"
 #include "nakama-cpp/log/NLogger.h"
@@ -182,7 +182,7 @@ void NRtClient::onTransportConnected() {
 void NRtClient::onTransportDisconnected(const NRtClientDisconnectInfo& info) {
   NLOG(NLogLevel::Debug, "code: %u, remote: %d, %s", info.code, info.remote, info.reason.c_str());
 
-  cancelAllRequests(ErrorCode::CancelledByUser);
+  cancelAllRequests(ErrorCode::ConnectionError);
 
   if (_listener) {
     _listener->onDisconnect(info);
@@ -192,8 +192,8 @@ void NRtClient::onTransportDisconnected(const NRtClientDisconnectInfo& info) {
     if (_connectPromise) {
       // assume we are disconnecting mid-connect
       _connectPromise->set_exception(
-          std::make_exception_ptr<NRtException>(
-              NRtException(NRtError{static_cast<int32_t>(ErrorCode::ConnectionError), "Disconnected while connecting.", {}})));
+          std::make_exception_ptr<NRtException>(NRtException(
+              NRtError{static_cast<int32_t>(ErrorCode::ConnectionError), "Disconnected while connecting.", {}})));
       _connectPromise.reset(nullptr);
     }
   } catch (const std::future_error& e) {
@@ -209,7 +209,8 @@ void NRtClient::onTransportError(const std::string& description) {
 
   error.message = description;
   // TODO: don't guess, let transport report connection error explicitly
-  error.code = _transport->isConnected() ? static_cast<int32_t>(ErrorCode::InternalError) : static_cast<int32_t>(ErrorCode::ConnectionError);
+  error.code = _transport->isConnected() ? static_cast<int32_t>(ErrorCode::InternalError)
+                                         : static_cast<int32_t>(ErrorCode::ConnectionError);
 
   NLOG_ERROR(toString(error));
 
@@ -220,8 +221,8 @@ void NRtClient::onTransportError(const std::string& description) {
   try {
     if (_connectPromise) {
       _connectPromise->set_exception(
-          std::make_exception_ptr<NRtException>(
-              NRtException(NRtError{static_cast<int32_t>(ErrorCode::ConnectionError), "An error occurred while connecting.", {}})));
+          std::make_exception_ptr<NRtException>(NRtException(
+              NRtError{static_cast<int32_t>(ErrorCode::ConnectionError), "An error occurred while connecting.", {}})));
       _connectPromise.reset(nullptr);
     }
   } catch (const std::future_error& e) {
@@ -684,8 +685,8 @@ void NRtClient::sendMatchData(
     if (!presence.username.empty())
       presenceData->set_username(presence.username);
 
-    if (!presence.status.empty())
-      presenceData->mutable_status()->set_value(presence.status);
+    if (presence.status)
+      presenceData->mutable_status()->set_value(*presence.status);
 
     presenceData->set_persistence(presence.persistence);
   }
@@ -1192,7 +1193,7 @@ std::future<void> NRtClient::sendMatchDataAsync(
     std::int64_t opCode,
     const NBytes& data,
     const std::vector<NRtUserPresence>& presences) {
-  sendMatchData(matchId, opCode, data);
+  sendMatchData(matchId, opCode, data, presences);
   auto promise = std::make_shared<std::promise<void>>();
   promise->set_value();
   return promise->get_future();

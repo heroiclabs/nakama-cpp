@@ -44,7 +44,10 @@ const char* toString(NRtErrorCode code) {
 std::string toString(const NRtError& error) {
   std::string str;
 
-  str.append("NRtError: ").append(toString(static_cast<NRtErrorCode>(error.code)));
+  str.append("NRtError: ")
+      .append(
+          error.code < 0 ? toString(static_cast<ErrorCode>(error.code))
+                         : toString(static_cast<NRtErrorCode>(error.code)));
 
   if (!error.message.empty()) {
     str.append("\n").append(error.message);

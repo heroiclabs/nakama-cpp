@@ -33,7 +33,8 @@ struct SRetryConfig {
   static constexpr std::chrono::seconds MAX_TOTAL_RETRY_TIME{60};
 
   /**
-   * A session is refreshed before a request when it expires within this time.
+   * A session is refreshed before a request when it expires within this time, or within half of its lifetime
+   * if that is shorter.
    */
   static constexpr std::chrono::seconds SESSION_REFRESH_BUFFER{300};
 
@@ -51,7 +52,7 @@ struct SRetryConfig {
 
   /**
    * Called with the new session after an automatic refresh. A session is refreshed before a request when it
-   * expires within `SESSION_REFRESH_BUFFER`.
+   * is about to expire (see `SESSION_REFRESH_BUFFER`).
    * The session passed to the request is not modified; Store the new one to use it for subsequent requests.
    */
   std::function<void(SSessionPtr)> onSessionRefreshed;

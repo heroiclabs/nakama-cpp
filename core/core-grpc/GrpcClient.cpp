@@ -43,12 +43,14 @@ GrpcClient::GrpcClient(const NClientParameters& parameters) {
 
   _port = parameters.port;
 
-  if (_port == DEFAULT_PORT) {
-    _port = parameters.ssl ? 443 : 7349;
-    NLOG(NLogLevel::Info, "using default port %d", _port);
+  // gRPC has its own default port; _port is left as given because the realtime client uses it.
+  int32_t grpcPort = _port;
+  if (grpcPort == DEFAULT_PORT) {
+    grpcPort = parameters.ssl ? 443 : 7349;
+    NLOG(NLogLevel::Info, "using default port %d", grpcPort);
   }
 
-  std::string target = parameters.host + ":" + std::to_string(_port);
+  std::string target = parameters.host + ":" + std::to_string(grpcPort);
 
   std::shared_ptr<grpc::ChannelCredentials> creds;
 
