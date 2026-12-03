@@ -34,10 +34,6 @@ SATORI_NAMESPACE_BEGIN
 /// A dynamically-typed JSON value (used for google.protobuf.Struct fields).
 using SVariant = std::variant<std::string, bool, int32_t, double>;
 
-SATORI_NAMESPACE_END
-
-SATORI_NAMESPACE_BEGIN
-
 
 
 /// 

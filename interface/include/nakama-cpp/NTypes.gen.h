@@ -34,10 +34,6 @@ NAKAMA_NAMESPACE_BEGIN
 /// A dynamically-typed JSON value (used for google.protobuf.Struct fields).
 using NVariant = std::variant<std::string, bool, int32_t, double>;
 
-NAKAMA_NAMESPACE_END
-
-NAKAMA_NAMESPACE_BEGIN
-
 
 
 /// The friendship status.

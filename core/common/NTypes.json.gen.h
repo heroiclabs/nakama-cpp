@@ -18,6 +18,8 @@
 
 #pragma once
 
+/* Keep conversion declarations in this file to keep rapidjson private */
+
 #include <rapidjson/document.h>
 #include <nakama-cpp/NTypes.gen.h>
 
