@@ -48,7 +48,7 @@ void test_listFriends() {
   const int limit = 1;
 
   Nakama::NFriendListPtr invitedList =
-      test.client->listFriendsAsync(session, limit, Nakama::NFriend::State::INVITE_SENT).get();
+      test.client->listFriendsAsync(session, limit, Nakama::NFriendState::INVITE_SENT).get();
   if (invitedList->friends.empty()) {
     NLOG_ERROR("empty invited list 1");
     test.stopTest(false);
@@ -57,7 +57,7 @@ void test_listFriends() {
   std::string returnedFriendId1 = invitedList->friends[0].user.id;
 
   invitedList =
-      test.client->listFriendsAsync(session, limit, Nakama::NFriend::State::INVITE_SENT, invitedList->cursor).get();
+      test.client->listFriendsAsync(session, limit, Nakama::NFriendState::INVITE_SENT, invitedList->cursor).get();
   if (invitedList->friends.empty()) {
     NLOG_ERROR("empty invited list 2");
     test.stopTest(false);
@@ -94,7 +94,7 @@ void test_blockFriendById() {
     auto session2 = test.client->authenticateCustomAsync(TestGuid::newGuid(), "", true).get();
     test.addSession(session2);
     test.client->blockFriendsAsync(session1, {session2->getUserId()}).get();
-    auto friendList = test.client->listFriendsAsync(session1, 10, Nakama::NFriend::State::BLOCKED).get();
+    auto friendList = test.client->listFriendsAsync(session1, 10, Nakama::NFriendState::BLOCKED).get();
     bool found = false;
     for (auto& f : friendList->friends) {
       if (f.user.id == session2->getUserId()) {
@@ -208,7 +208,7 @@ void test_blockFriendByUsername() {
     test2.stopTest(true);
 
     test.client->blockFriendsAsync(session1, {}, {username2}).get();
-    auto friendList = test.client->listFriendsAsync(session1, std::nullopt, NFriend::State::BLOCKED).get();
+    auto friendList = test.client->listFriendsAsync(session1, std::nullopt, NFriendState::BLOCKED).get();
     test.stopTest(!friendList->friends.empty());
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));
@@ -261,7 +261,7 @@ void test_listFriends_stateFilter() {
 
     test.client->addFriendsAsync(session1, {session2->getUserId()}).get();
     // List with FRIEND state filter - the invite might be pending so we just verify the call succeeds
-    auto friendList = test.client->listFriendsAsync(session1, std::nullopt, NFriend::State::FRIEND).get();
+    auto friendList = test.client->listFriendsAsync(session1, std::nullopt, NFriendState::FRIEND).get();
     test.stopTest(true);
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));

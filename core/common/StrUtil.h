@@ -21,6 +21,9 @@
 
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
+
 
 NAKAMA_NAMESPACE_BEGIN
 
@@ -70,4 +73,33 @@ bool isStringStartsWith(const std::string& str, const std::string& prefix);
 // Definitely not fully compliant, but good enough for us
 std::optional<URLParts> ParseURL(const std::string& url);
 
+/**
+ * Get the decoded JSON payload of a JWT.
+ *
+ * @param token The JWT
+ * @return std::string The payload JSON; empty if the token is malformed
+ */
+std::string getJwtPayload(const std::string& token);
+
+/**
+ * Get the "exp" claim of a JWT.
+ *
+ * @param token The JWT
+ * @return NTimestamp Expiry in Unix milliseconds; 0 if the token is malformed
+ */
+NTimestamp getJwtExpiresAtMs(const std::string& token);
+
+/**
+ * The "iat" claim of a JWT.
+ *
+ * @param token The JWT
+ * @return NTimestamp Issue time in Unix milliseconds; 0 if absent or the token is malformed
+ */
+NTimestamp getJwtIssuedAtMs(const std::string& token);
+
 NAKAMA_NAMESPACE_END
+
+uint64_t parseIso8601(const std::string& str);
+std::string timestampToIso8601(uint64_t ts);
+std::string buildQueryString(const std::vector<std::pair<std::string, std::string>>& args);
+void replaceInUrl(std::string& url, const std::string& key, const std::string& value);

@@ -17,23 +17,7 @@
 #pragma once
 
 #include <nakama-cpp/NTypes.h>
-#include <nakama-cpp/data/NChannelMessage.h>
-#include <nakama-cpp/data/NNotificationList.h>
-#include <nakama-cpp/realtime/rtdata/NRtError.h>
-#include <nakama-cpp/realtime/rtdata/NChannelPresenceEvent.h>
-#include <nakama-cpp/realtime/rtdata/NMatchmakerMatched.h>
-#include <nakama-cpp/realtime/rtdata/NMatchData.h>
-#include <nakama-cpp/realtime/rtdata/NMatchPresenceEvent.h>
-#include <nakama-cpp/realtime/rtdata/NParty.h>
-#include <nakama-cpp/realtime/rtdata/NPartyClose.h>
-#include <nakama-cpp/realtime/rtdata/NPartyData.h>
-#include <nakama-cpp/realtime/rtdata/NPartyJoinRequest.h>
-#include <nakama-cpp/realtime/rtdata/NPartyLeader.h>
-#include <nakama-cpp/realtime/rtdata/NPartyMatchmakerTicket.h>
-#include <nakama-cpp/realtime/rtdata/NPartyPresenceEvent.h>
-#include <nakama-cpp/realtime/rtdata/NStatusPresenceEvent.h>
-#include <nakama-cpp/realtime/rtdata/NStreamPresenceEvent.h>
-#include <nakama-cpp/realtime/rtdata/NStreamData.h>
+#include <nakama-cpp/NRtTypes.gen.h>
 #include <nakama-cpp/realtime/NRtClientDisconnectInfo.h>
 
 NAKAMA_NAMESPACE_BEGIN
@@ -75,80 +59,80 @@ NAKAMA_NAMESPACE_BEGIN
         /**
          * Called when a new channel presence update has been received.
          *
-         * @param presence The <c>NChannelPresenceEvent</c> received.
+         * @param presence The <c>NRtChannelPresenceEvent</c> received.
          */
-        virtual void onChannelPresence(const NChannelPresenceEvent& presence) { (void)presence; }
+        virtual void onChannelPresence(const NRtChannelPresenceEvent& presence) { (void)presence; }
 
         /**
          * Called when a matchmaking has found a match.
          *
-         * @param matched The <c>NMatchmakerMatched</c> received.
+         * @param matched The <c>NRtMatchmakerMatched</c> received.
          */
-        virtual void onMatchmakerMatched(NMatchmakerMatchedPtr matched) { (void)matched; }
+        virtual void onMatchmakerMatched(NRtMatchmakerMatchedPtr matched) { (void)matched; }
 
         /**
          * Called when a new match data is received.
          *
-         * @param matchData The <c>NMatchData</c> received.
+         * @param matchData The <c>NRtMatchData</c> received.
          */
-        virtual void onMatchData(const NMatchData& matchData) { (void)matchData; }
+        virtual void onMatchData(const NRtMatchData& matchData) { (void)matchData; }
 
         /**
          * Called when a new match presence update is received.
          *
-         * @param matchPresence The <c>NMatchPresenceEvent</c> received.
+         * @param matchPresence The <c>NRtMatchPresenceEvent</c> received.
          */
-        virtual void onMatchPresence(const NMatchPresenceEvent& matchPresence) { (void)matchPresence; }
+        virtual void onMatchPresence(const NRtMatchPresenceEvent& matchPresence) { (void)matchPresence; }
 
         /**
          * Called when the client receives new notifications.
          *
          * @param notifications The list of <c>NNotification</c> received.
          */
-        virtual void onNotifications(const NNotificationList& notifications) { (void)notifications; }
+        virtual void onNotifications(const NRtNotifications& notifications) { (void)notifications; }
 
         /**
          * Called when occur when the current user's invitation request is accepted
          * by the party leader of a closed party.
          *
-         * @param party the <c>NParty</c> joined by the user.
+         * @param party the <c>NRtParty</c> joined by the user.
          */
-        virtual void onParty(const NParty& party) { (void) party; }
+        virtual void onParty(const NRtParty& party) { (void) party; }
 
         /**
          * Called when either the user's party closes or the user is removed from the party.
          *
-         * @param partyClosedEvent The <c>NPartyClose</c> received.
+         * @param partyClosedEvent The <c>NRtPartyClose</c> received.
          */
-        virtual void onPartyClosed(const NPartyClose& partyCloseEvent) { (void) partyCloseEvent; };
+        virtual void onPartyClosed(const NRtPartyClose& partyCloseEvent) { (void) partyCloseEvent; };
 
         /**
          * Called when the user receives custom party data.
          *
-         * @param partyData The <c>NPartyData</c> received.
+         * @param partyData The <c>NRtPartyData</c> received.
          */
-        virtual void onPartyData(const NPartyData& partyData) { (void) partyData; };
+        virtual void onPartyData(const NRtPartyData& partyData) { (void) partyData; };
 
         /**
          * Called when the user receives a request to join the party.
          *
-         * @param party The <c>NPartyJoinRequest</c> received.
+         * @param party The <c>NRtPartyJoinRequest</c> received.
          */
-        virtual void onPartyJoinRequest(const NPartyJoinRequest& partyJoinRequest) { (void) partyJoinRequest; };
+        virtual void onPartyJoinRequest(const NRtPartyJoinRequest& partyJoinRequest) { (void) partyJoinRequest; };
 
         /**
          * Called when the user's party leader has changed.
          *
-         * @param partyLeader the new <c>NPartyLeader</c>.
+         * @param partyLeader the new <c>NRtPartyLeader</c>.
          */
-        virtual void onPartyLeader(const NPartyLeader& partyLeader) { (void) partyLeader; };
+        virtual void onPartyLeader(const NRtPartyLeader& partyLeader) { (void) partyLeader; };
 
         /**
          * Called when the user receives a new party matchmaker ticket.
          *
-         * @param ticket the <c>NPartyMatchmakerTicket</c> received upon entering the matchmaking system.
+         * @param ticket the <c>NRtPartyMatchmakerTicket</c> received upon entering the matchmaking system.
          */
-        virtual void onPartyMatchmakerTicket(const NPartyMatchmakerTicket& ticket) { (void) ticket; };
+        virtual void onPartyMatchmakerTicket(const NRtPartyMatchmakerTicket& ticket) { (void) ticket; };
 
         /**
          * Called when a presence event occurs within the party.
@@ -156,28 +140,28 @@ NAKAMA_NAMESPACE_BEGIN
          *
          * @param presenceEvent the <c>NPNPartyPresenceEvent</c> received.
          */
-        virtual void onPartyPresence(const NPartyPresenceEvent& presenceEvent) { (void) presenceEvent; };
+        virtual void onPartyPresence(const NRtPartyPresenceEvent& presenceEvent) { (void) presenceEvent; };
 
         /**
          * Called when the client receives status presence updates.
          *
-         * @param presence Updated <c>NStatusPresenceEvent</c> presence.
+         * @param presence Updated <c>NRtStatusPresenceEvent</c> presence.
          */
-        virtual void onStatusPresence(const NStatusPresenceEvent& presence) { (void)presence; }
+        virtual void onStatusPresence(const NRtStatusPresenceEvent& presence) { (void)presence; }
 
         /**
          * Called when the client receives stream presence updates.
          *
-         * @param presence Updated <c>NStreamPresenceEvent</c> presence.
+         * @param presence Updated <c>NRtStreamPresenceEvent</c> presence.
          */
-        virtual void onStreamPresence(const NStreamPresenceEvent& presence) { (void)presence; }
+        virtual void onStreamPresence(const NRtStreamPresenceEvent& presence) { (void)presence; }
 
         /**
          * Called when the client receives stream data.
          *
-         * @param data Stream <c>NStreamData</c> data received.
+         * @param data Stream <c>NRtStreamData</c> data received.
          */
-        virtual void onStreamData(const NStreamData& data) { (void)data; }
+        virtual void onStreamData(const NRtStreamData& data) { (void)data; }
     };
 
     using NRtClientListenerPtr = std::shared_ptr<NRtClientListenerInterface>;

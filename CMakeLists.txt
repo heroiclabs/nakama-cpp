@@ -55,6 +55,10 @@ if (WITH_HTTP_CPPREST OR WITH_WS_CPPREST)
     list(APPEND VCPKG_MANIFEST_FEATURES "cpprestsdk")
 endif()
 
+if (WITH_GRPC_CLIENT)
+    list(APPEND VCPKG_MANIFEST_FEATURES "grpc")
+endif()
+
 if (WITH_HTTP_LIBHTTPC OR WITH_HTTP_CURL OR WITH_HTTP_CPPREST)
     # This var goes into public config.h, so set it early
     set(HAVE_DEFAULT_TRANSPORT_FACTORY ON)

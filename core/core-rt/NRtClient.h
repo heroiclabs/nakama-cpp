@@ -17,6 +17,7 @@
 #pragma once
 
 #include "NRtClientProtocolInterface.h"
+#include "nakama-cpp/NError.h"
 #include "nakama-cpp/realtime/NRtClientInterface.h"
 #include "rtapi/realtime.pb.h"
 #include <map>
@@ -62,10 +63,10 @@ public:
 
   void joinChat(
       const std::string& target,
-      NChannelType type,
+      NRtChannelJoinType type,
       const std::optional<bool>& persistence = std::nullopt,
       const std::optional<bool>& hidden = std::nullopt,
-      std::function<void(NChannelPtr)> successCallback = nullptr,
+      std::function<void(NRtChannelPtr)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void leaveChat(
@@ -76,34 +77,34 @@ public:
   void writeChatMessage(
       const std::string& channelId,
       const std::string& content,
-      std::function<void(const NChannelMessageAck&)> successCallback = nullptr,
+      std::function<void(const NRtChannelMessageAck&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void updateChatMessage(
       const std::string& channelId,
       const std::string& messageId,
       const std::string& content,
-      std::function<void(const NChannelMessageAck&)> successCallback = nullptr,
+      std::function<void(const NRtChannelMessageAck&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void removeChatMessage(
       const std::string& channelId,
       const std::string& messageId,
-      std::function<void(const NChannelMessageAck&)> successCallback = nullptr,
+      std::function<void(const NRtChannelMessageAck&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void
-  createMatch(std::function<void(const NMatch&)> successCallback, RtErrorCallback errorCallback = nullptr) override;
+  createMatch(std::function<void(const NRtMatch&)> successCallback, RtErrorCallback errorCallback = nullptr) override;
 
   void joinMatch(
       const std::string& matchId,
       const NStringMap& metadata,
-      std::function<void(const NMatch&)> successCallback,
+      std::function<void(const NRtMatch&)> successCallback,
       RtErrorCallback errorCallback = nullptr) override;
 
   void joinMatchByToken(
       const std::string& token,
-      std::function<void(const NMatch&)> successCallback,
+      std::function<void(const NRtMatch&)> successCallback,
       RtErrorCallback errorCallback = nullptr) override;
 
   void leaveMatch(
@@ -118,7 +119,7 @@ public:
       const NStringMap& stringProperties = {},
       const NStringDoubleMap& numericProperties = {},
       const std::optional<int32_t>& countMultiple = std::nullopt,
-      std::function<void(const NMatchmakerTicket&)> successCallback = nullptr,
+      std::function<void(const NRtMatchmakerTicket&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void removeMatchmaker(
@@ -130,11 +131,11 @@ public:
       const std::string& matchId,
       std::int64_t opCode,
       const NBytes& data,
-      const std::vector<NUserPresence>& presences = {}) override;
+      const std::vector<NRtUserPresence>& presences = {}) override;
 
   void followUsers(
       const std::vector<std::string>& userIds,
-      std::function<void(const NStatus&)> successCallback = nullptr,
+      std::function<void(const NRtStatus&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void unfollowUsers(
@@ -155,7 +156,7 @@ public:
 
   void acceptPartyMember(
       const std::string& partyId,
-      NUserPresence& presence,
+      NRtUserPresence& presence,
       std::function<void()> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
@@ -167,7 +168,7 @@ public:
       const NStringMap& stringProperties = {},
       const NStringDoubleMap& numericProperties = {},
       const std::optional<int32_t>& countMultiple = std::nullopt,
-      std::function<void(const NPartyMatchmakerTicket&)> successCallback = nullptr,
+      std::function<void(const NRtPartyMatchmakerTicket&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void closeParty(
@@ -178,7 +179,7 @@ public:
   void createParty(
       bool open,
       int maxSize,
-      std::function<void(const NParty&)> successCallback = nullptr,
+      std::function<void(const NRtParty&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void joinParty(
@@ -193,12 +194,12 @@ public:
 
   void listPartyJoinRequests(
       const std::string& partyId,
-      std::function<void(const NPartyJoinRequest&)> successCallback = nullptr,
+      std::function<void(const NRtPartyJoinRequest&)> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void promotePartyMember(
       const std::string& partyId,
-      NUserPresence& partyMember,
+      NRtUserPresence& partyMember,
       std::function<void()> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
@@ -210,39 +211,39 @@ public:
 
   void removePartyMember(
       const std::string& partyId,
-      NUserPresence& presence,
+      NRtUserPresence& presence,
       std::function<void()> successCallback = nullptr,
       RtErrorCallback errorCallback = nullptr) override;
 
   void sendPartyData(const std::string& partyId, long opCode, NBytes& data) override;
 
-  std::future<NChannelPtr> joinChatAsync(
+  std::future<NRtChannelPtr> joinChatAsync(
       const std::string& target,
-      NChannelType type,
+      NRtChannelJoinType type,
       const std::optional<bool>& persistence = std::nullopt,
       const std::optional<bool>& hidden = std::nullopt) override;
 
   std::future<void> leaveChatAsync(const std::string& channelId) override;
 
-  std::future<NChannelMessageAck>
+  std::future<NRtChannelMessageAck>
   writeChatMessageAsync(const std::string& channelId, const std::string& content) override;
 
-  std::future<NChannelMessageAck> updateChatMessageAsync(
+  std::future<NRtChannelMessageAck> updateChatMessageAsync(
       const std::string& channelId,
       const std::string& messageId,
       const std::string& content) override;
 
   std::future<void> removeChatMessageAsync(const std::string& channelId, const std::string& messageId) override;
 
-  std::future<NMatch> createMatchAsync() override;
+  std::future<NRtMatch> createMatchAsync() override;
 
-  std::future<NMatch> joinMatchAsync(const std::string& matchId, const NStringMap& metadata) override;
+  std::future<NRtMatch> joinMatchAsync(const std::string& matchId, const NStringMap& metadata) override;
 
-  std::future<NMatch> joinMatchByTokenAsync(const std::string& token) override;
+  std::future<NRtMatch> joinMatchByTokenAsync(const std::string& token) override;
 
   std::future<void> leaveMatchAsync(const std::string& matchId) override;
 
-  std::future<NMatchmakerTicket> addMatchmakerAsync(
+  std::future<NRtMatchmakerTicket> addMatchmakerAsync(
       const std::optional<int32_t>& minCount = std::nullopt,
       const std::optional<int32_t>& maxCount = std::nullopt,
       const std::optional<std::string>& query = std::nullopt,
@@ -256,9 +257,9 @@ public:
       const std::string& matchId,
       std::int64_t opCode,
       const NBytes& data,
-      const std::vector<NUserPresence>& presences = {}) override;
+      const std::vector<NRtUserPresence>& presences = {}) override;
 
-  std::future<NStatus> followUsersAsync(const std::vector<std::string>& userIds) override;
+  std::future<NRtStatus> followUsersAsync(const std::vector<std::string>& userIds) override;
 
   std::future<void> unfollowUsersAsync(const std::vector<std::string>& userIds) override;
 
@@ -266,9 +267,9 @@ public:
 
   std::future<NRpc> rpcAsync(const std::string& id, const std::optional<std::string>& payload = std::nullopt) override;
 
-  std::future<void> acceptPartyMemberAsync(const std::string& partyId, NUserPresence& presence) override;
+  std::future<void> acceptPartyMemberAsync(const std::string& partyId, NRtUserPresence& presence) override;
 
-  std::future<NPartyMatchmakerTicket> addMatchmakerPartyAsync(
+  std::future<NRtPartyMatchmakerTicket> addMatchmakerPartyAsync(
       const std::string& partyId,
       const std::string& query,
       int32_t minCount,
@@ -279,19 +280,19 @@ public:
 
   std::future<void> closePartyAsync(const std::string& partyId) override;
 
-  std::future<NParty> createPartyAsync(bool open, int maxSize) override;
+  std::future<NRtParty> createPartyAsync(bool open, int maxSize) override;
 
   std::future<void> joinPartyAsync(const std::string& partyId) override;
 
   std::future<void> leavePartyAsync(const std::string& partyId) override;
 
-  std::future<NPartyJoinRequest> listPartyJoinRequestsAsync(const std::string& partyId) override;
+  std::future<NRtPartyJoinRequest> listPartyJoinRequestsAsync(const std::string& partyId) override;
 
-  std::future<void> promotePartyMemberAsync(const std::string& partyId, NUserPresence& partyMember) override;
+  std::future<void> promotePartyMemberAsync(const std::string& partyId, NRtUserPresence& partyMember) override;
 
   std::future<void> removeMatchmakerPartyAsync(const std::string& partyId, const std::string& ticket) override;
 
-  std::future<void> removePartyMemberAsync(const std::string& partyId, NUserPresence& presence) override;
+  std::future<void> removePartyMemberAsync(const std::string& partyId, NRtUserPresence& presence) override;
 
   std::future<void> sendPartyDataAsync(const std::string& partyId, long opCode, NBytes& data) override;
 
@@ -311,7 +312,7 @@ private:
   // other than to implement client-driven heartbeat, which we already have.
   void ping(std::function<void()> successCallback, RtErrorCallback errorCallback = nullptr);
   void heartbeat();
-  void cancelAllRequests(RtErrorCode code);
+  void cancelAllRequests(ErrorCode code);
   void disconnect(const NRtClientDisconnectInfo& info);
 
 private:

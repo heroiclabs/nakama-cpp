@@ -51,6 +51,12 @@ public:
 
   void listGroups() {
     auto successCallback = [this](NGroupListPtr list) {
+      if (!list) {
+        NLOG_ERROR("listGroups returned null list");
+        stopTest(false);
+        return;
+      }
+
       for (auto& group : list->groups) {
         cout << "Group name " + group.name << endl;
         cout << "Group ID " + group.id << endl;
@@ -353,7 +359,7 @@ void test_promoteGroupUser() {
     auto groupUsers = test.client->listGroupUsersAsync(session1, group.id, std::nullopt, std::nullopt).get();
     bool promoted = false;
     for (auto& gu : groupUsers->groupUsers) {
-      if (gu.user.id == userId2 && gu.state != NUserGroupState::MEMBER) {
+      if (gu.user.id == userId2 && gu.state != static_cast<int32_t>(NGroupUserListGroupUserState::MEMBER)) {
         promoted = true;
         break;
       }

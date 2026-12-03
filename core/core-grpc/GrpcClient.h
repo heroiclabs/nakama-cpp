@@ -1,5 +1,5 @@
 /*
- * Copyright 2019 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -44,11 +44,12 @@ public:
 
   void authenticateDevice(
       const std::string& id,
-      const opt::optional<std::string>& username,
-      const opt::optional<bool>& create,
+      const std::optional<std::string>& username,
+      const std::optional<bool>& create,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateEmail(
       const std::string& email,
@@ -57,7 +58,8 @@ public:
       bool create,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateFacebook(
       const std::string& accessToken,
@@ -66,7 +68,8 @@ public:
       bool importFriends,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateGoogle(
       const std::string& accessToken,
@@ -74,7 +77,8 @@ public:
       bool create,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateGameCenter(
       const std::string& playerId,
@@ -87,7 +91,8 @@ public:
       bool create,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateApple(
       const std::string& token,
@@ -95,7 +100,8 @@ public:
       bool create,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateCustom(
       const std::string& id,
@@ -103,7 +109,8 @@ public:
       bool create,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateSteam(
       const std::string& token,
@@ -111,38 +118,51 @@ public:
       bool create,
       const NStringMap& vars,
       std::function<void(NSessionPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void authenticateRefresh(
       NSessionPtr session,
+      const NStringMap& vars = {},
       std::function<void(NSessionPtr)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) override;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) override;
+
+  void sessionLogout(
+      NSessionPtr session,
+      std::function<void()> successCallback,
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkFacebook(
       NSessionPtr session,
       const std::string& accessToken,
-      const opt::optional<bool>& importFriends,
+      const std::optional<bool>& importFriends,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkEmail(
       NSessionPtr session,
       const std::string& email,
       const std::string& password,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkDevice(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkGoogle(
       NSessionPtr session,
       const std::string& accessToken,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkGameCenter(
       NSessionPtr session,
@@ -153,44 +173,51 @@ public:
       const std::string& signature,
       const std::string& publicKeyUrl,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkApple(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkSteam(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void linkCustom(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkFacebook(
       NSessionPtr session,
       const std::string& accessToken,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkEmail(
       NSessionPtr session,
       const std::string& email,
       const std::string& password,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkGoogle(
       NSessionPtr session,
       const std::string& accessToken,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkGameCenter(
       NSessionPtr session,
@@ -201,54 +228,68 @@ public:
       const std::string& signature,
       const std::string& publicKeyUrl,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkApple(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkSteam(
       NSessionPtr session,
       const std::string& token,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkDevice(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void unlinkCustom(
       NSessionPtr session,
       const std::string& id,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void importFacebookFriends(
       NSessionPtr session,
       const std::string& token,
-      const opt::optional<bool>& reset,
+      const std::optional<bool>& reset,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void getAccount(
       NSessionPtr session,
       std::function<void(const NAccount&)> successCallback = nullptr,
-      ErrorCallback errorCallback = nullptr) override;
+      ErrorCallback errorCallback = nullptr,
+      const NRetryConfig& retryConfig = {}) override;
+
+  void deleteAccount(
+      NSessionPtr session,
+      std::function<void()> successCallback,
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void updateAccount(
       NSessionPtr session,
-      const opt::optional<std::string>& username,
-      const opt::optional<std::string>& displayName,
-      const opt::optional<std::string>& avatarUrl,
-      const opt::optional<std::string>& langTag,
-      const opt::optional<std::string>& location,
-      const opt::optional<std::string>& timezone,
+      const std::optional<std::string>& username,
+      const std::optional<std::string>& displayName,
+      const std::optional<std::string>& avatarUrl,
+      const std::optional<std::string>& langTag,
+      const std::optional<std::string>& location,
+      const std::optional<std::string>& timezone,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void getUsers(
       NSessionPtr session,
@@ -256,36 +297,41 @@ public:
       const std::vector<std::string>& usernames,
       const std::vector<std::string>& facebookIds,
       std::function<void(const NUsers&)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void addFriends(
       NSessionPtr session,
       const std::vector<std::string>& ids,
       const std::vector<std::string>& usernames,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void deleteFriends(
       NSessionPtr session,
       const std::vector<std::string>& ids,
       const std::vector<std::string>& usernames,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void blockFriends(
       NSessionPtr session,
       const std::vector<std::string>& ids,
       const std::vector<std::string>& usernames,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listFriends(
       NSessionPtr session,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<NFriend::State>& state,
+      const std::optional<int32_t>& limit,
+      const std::optional<NFriendState>& state,
       const std::string& cursor,
       std::function<void(NFriendListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void createGroup(
       NSessionPtr session,
@@ -294,50 +340,65 @@ public:
       const std::string& avatarUrl,
       const std::string& langTag,
       bool open,
-      const opt::optional<int32_t>& maxCount,
+      const std::optional<int32_t>& maxCount,
       std::function<void(const NGroup&)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void deleteGroup(
       NSessionPtr session,
       const std::string& groupId,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void addGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<NUserGroupState>& state,
+      const std::optional<int32_t>& limit,
+      const std::optional<NGroupUserListGroupUserState>& state,
       const std::string& cursor,
       std::function<void(NGroupUserListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void kickGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
+
+  void banGroupUsers(
+      NSessionPtr session,
+      const std::string& groupId,
+      const std::vector<std::string>& ids,
+      std::function<void()> successCallback,
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void joinGroup(
       NSessionPtr session,
       const std::string& groupId,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void leaveGroup(
       NSessionPtr session,
       const std::string& groupId,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listGroups(
       NSessionPtr session,
@@ -345,206 +406,232 @@ public:
       int32_t limit,
       const std::string& cursor,
       std::function<void(NGroupListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listUserGroups(
       NSessionPtr session,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<NUserGroupState>& state,
+      const std::optional<int32_t>& limit,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor,
       std::function<void(NUserGroupListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listUserGroups(
       NSessionPtr session,
       const std::string& userId,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<NUserGroupState>& state,
+      const std::optional<int32_t>& limit,
+      const std::optional<NUserGroupListUserGroupState>& state,
       const std::string& cursor,
       std::function<void(NUserGroupListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void promoteGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void demoteGroupUsers(
       NSessionPtr session,
       const std::string& groupId,
       const std::vector<std::string>& ids,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void updateGroup(
       NSessionPtr session,
       const std::string& groupId,
-      const opt::optional<std::string>& name,
-      const opt::optional<std::string>& description,
-      const opt::optional<std::string>& avatarUrl,
-      const opt::optional<std::string>& langTag,
-      const opt::optional<bool>& open,
+      const std::optional<std::string>& name,
+      const std::optional<std::string>& description,
+      const std::optional<std::string>& avatarUrl,
+      const std::optional<std::string>& langTag,
+      const std::optional<bool>& open,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listLeaderboardRecords(
       NSessionPtr session,
       const std::string& leaderboardId,
       const std::vector<std::string>& ownerIds,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& cursor,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& cursor,
       std::function<void(NLeaderboardRecordListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listLeaderboardRecordsAroundOwner(
       NSessionPtr session,
       const std::string& leaderboardId,
       const std::string& ownerId,
-      const opt::optional<int32_t>& limit,
+      const std::optional<int32_t>& limit,
       std::function<void(NLeaderboardRecordListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void writeLeaderboardRecord(
       NSessionPtr session,
       const std::string& leaderboardId,
       std::int64_t score,
-      const opt::optional<std::int64_t>& subscore,
-      const opt::optional<std::string>& metadata,
+      const std::optional<std::int64_t>& subscore,
+      const std::optional<std::string>& metadata,
       std::function<void(NLeaderboardRecord)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void writeTournamentRecord(
       NSessionPtr session,
       const std::string& tournamentId,
       std::int64_t score,
-      const opt::optional<std::int64_t>& subscore,
-      const opt::optional<std::string>& metadata,
+      const std::optional<std::int64_t>& subscore,
+      const std::optional<std::string>& metadata,
       std::function<void(NLeaderboardRecord)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void deleteLeaderboardRecord(
       NSessionPtr session,
       const std::string& leaderboardId,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listMatches(
       NSessionPtr session,
-      const opt::optional<int32_t>& min_size,
-      const opt::optional<int32_t>& max_size,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& label,
-      const opt::optional<std::string>& query,
-      const opt::optional<bool>& authoritative,
+      const std::optional<int32_t>& min_size,
+      const std::optional<int32_t>& max_size,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& label,
+      const std::optional<std::string>& query,
+      const std::optional<bool>& authoritative,
       std::function<void(NMatchListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listNotifications(
       NSessionPtr session,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& cacheableCursor,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& cacheableCursor,
       std::function<void(NNotificationListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void deleteNotifications(
       NSessionPtr session,
       const std::vector<std::string>& notificationIds,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listChannelMessages(
       NSessionPtr session,
       const std::string& channelId,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& cursor,
-      const opt::optional<bool>& forward,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& cursor,
+      const std::optional<bool>& forward,
       std::function<void(NChannelMessageListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listTournaments(
       NSessionPtr session,
-      const opt::optional<uint32_t>& categoryStart,
-      const opt::optional<uint32_t>& categoryEnd,
-      const opt::optional<uint32_t>& startTime,
-      const opt::optional<uint32_t>& endTime,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& cursor,
+      const std::optional<uint32_t>& categoryStart,
+      const std::optional<uint32_t>& categoryEnd,
+      const std::optional<uint32_t>& startTime,
+      const std::optional<uint32_t>& endTime,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& cursor,
       std::function<void(NTournamentListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listTournamentRecords(
       NSessionPtr session,
       const std::string& tournamentId,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& cursor,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& cursor,
       const std::vector<std::string>& ownerIds,
       std::function<void(NTournamentRecordListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listTournamentRecordsAroundOwner(
       NSessionPtr session,
       const std::string& tournamentId,
       const std::string& ownerId,
-      const opt::optional<int32_t>& limit,
+      const std::optional<int32_t>& limit,
       std::function<void(NTournamentRecordListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void joinTournament(
       NSessionPtr session,
       const std::string& tournamentId,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listStorageObjects(
       NSessionPtr session,
       const std::string& collection,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& cursor,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& cursor,
       std::function<void(NStorageObjectListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void listUsersStorageObjects(
       NSessionPtr session,
       const std::string& collection,
       const std::string& userId,
-      const opt::optional<int32_t>& limit,
-      const opt::optional<std::string>& cursor,
+      const std::optional<int32_t>& limit,
+      const std::optional<std::string>& cursor,
       std::function<void(NStorageObjectListPtr)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void writeStorageObjects(
       NSessionPtr session,
-      const std::vector<NStorageObjectWrite>& objects,
+      const std::vector<NWriteStorageObject>& objects,
       std::function<void(const NStorageObjectAcks&)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void readStorageObjects(
       NSessionPtr session,
       const std::vector<NReadStorageObjectId>& objectIds,
       std::function<void(const NStorageObjects&)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void deleteStorageObjects(
       NSessionPtr session,
       const std::vector<NDeleteStorageObjectId>& objectIds,
       std::function<void()> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void
   rpc(NSessionPtr session,
       const std::string& id,
-      const opt::optional<std::string>& payload,
+      const std::optional<std::string>& payload,
       std::function<void(const NRpc&)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
   void
   rpc(const std::string& http_key,
       const std::string& id,
-      const opt::optional<std::string>& payload,
+      const std::optional<std::string>& payload,
       std::function<void(const NRpc&)> successCallback,
-      ErrorCallback errorCallback) override;
+      ErrorCallback errorCallback,
+      const NRetryConfig& retryConfig = {}) override;
 
 private:
   ReqContext* createReqContext();

@@ -1,28 +1,30 @@
+name: nakama-cpp-test
 services:
   postgres:
-    image: postgres:18
+    image: timescale/timescaledb-ha:pg17
     restart: "no"
     environment:
-      POSTGRES_DB: nakama
+      POSTGRES_DB: satori
       POSTGRES_PASSWORD: localdb
     volumes:
-      - data:/var/lib/postgresql
+      - data:/home/postgres/pgdata/data
+      - ./init-timescaledb.sql:/docker-entrypoint-initdb.d/init-timescaledb.sql
     expose:
       - "5432"
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nakama"]
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "satori"]
       interval: 3s
       timeout: 3s
       retries: 5
   nakama:
-    image: nakama-cpp-test-server:3.37.0
+    image: nakama-cpp-test-server:3.39.0
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        NAKAMA_VERSION: 3.37.0
+        NAKAMA_VERSION: 3.39.0
     entrypoint:
       - "/bin/sh"
       - "-ecx"
@@ -43,6 +45,30 @@ services:
       - "7351:7351"
     healthcheck:
       test: ["CMD", "/nakama/nakama", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  satori:
+    image: nakama-cpp-test-satori:latest
+    profiles: ["satori"]
+    build:
+      context: ${SATORI_BUILD_CONTEXT:-../../..}
+      dockerfile: satori/Dockerfile
+    entrypoint:
+      - "/bin/sh"
+      - "-ecx"
+      - >
+          /satori/satori migrate up --database.address postgres:localdb@postgres:5432/satori &&
+          exec /satori/satori --database.address postgres:localdb@postgres:5432/satori --cache_watcher.debounce_refresh_millisec=0
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "7450:7450"
+      - "7451:7451"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:7450/healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5

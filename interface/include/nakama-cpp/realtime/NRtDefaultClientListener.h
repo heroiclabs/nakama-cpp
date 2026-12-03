@@ -33,21 +33,21 @@ NAKAMA_NAMESPACE_BEGIN
         using DisconnectCallback = std::function<void(const NRtClientDisconnectInfo& info)>;
         using ErrorCallback = std::function<void(const NRtError&)>;
         using ChannelMessageCallback = std::function<void(const NChannelMessage&)>;
-        using ChannelPresenceCallback = std::function<void(const NChannelPresenceEvent&)>;
-        using MatchmakerMatchedCallback = std::function<void(NMatchmakerMatchedPtr)>;
-        using MatchDataCallback = std::function<void(const NMatchData&)>;
-        using MatchPresenceCallback = std::function<void(const NMatchPresenceEvent&)>;
-        using NotificationsCallback = std::function<void(const NNotificationList&)>;
-        using PartyCallback = std::function<void(const NParty&)>;
-        using PartyClosedCallback = std::function<void(const NPartyClose&)>;
-        using PartyDataCallback = std::function<void(const NPartyData&)>;
-        using PartyJoinRequestCallback = std::function<void(const NPartyJoinRequest&)>;
-        using PartyLeaderCallback = std::function<void(const NPartyLeader&)>;
-        using PartyMatchmakerTicketCallback = std::function<void(const NPartyMatchmakerTicket&)>;
-        using PartyPresenceCallback = std::function<void(const NPartyPresenceEvent&)>;
-        using StatusPresenceCallback = std::function<void(const NStatusPresenceEvent&)>;
-        using StreamPresenceCallback = std::function<void(const NStreamPresenceEvent&)>;
-        using StreamDataCallback = std::function<void(const NStreamData&)>;
+        using ChannelPresenceCallback = std::function<void(const NRtChannelPresenceEvent&)>;
+        using MatchmakerMatchedCallback = std::function<void(NRtMatchmakerMatchedPtr)>;
+        using MatchDataCallback = std::function<void(const NRtMatchData&)>;
+        using MatchPresenceCallback = std::function<void(const NRtMatchPresenceEvent&)>;
+        using NotificationsCallback = std::function<void(const NRtNotifications&)>;
+        using PartyCallback = std::function<void(const NRtParty&)>;
+        using PartyClosedCallback = std::function<void(const NRtPartyClose&)>;
+        using PartyDataCallback = std::function<void(const NRtPartyData&)>;
+        using PartyJoinRequestCallback = std::function<void(const NRtPartyJoinRequest&)>;
+        using PartyLeaderCallback = std::function<void(const NRtPartyLeader&)>;
+        using PartyMatchmakerTicketCallback = std::function<void(const NRtPartyMatchmakerTicket&)>;
+        using PartyPresenceCallback = std::function<void(const NRtPartyPresenceEvent&)>;
+        using StatusPresenceCallback = std::function<void(const NRtStatusPresenceEvent&)>;
+        using StreamPresenceCallback = std::function<void(const NRtStreamPresenceEvent&)>;
+        using StreamDataCallback = std::function<void(const NRtStreamData&)>;
 
         void setConnectCallback(ConnectCallback callback) { _connectCallback = callback; }
         void setDisconnectCallback(DisconnectCallback callback) { _disconnectCallback = callback; }
@@ -74,21 +74,21 @@ NAKAMA_NAMESPACE_BEGIN
         void onDisconnect(const NRtClientDisconnectInfo& info) override { if (_disconnectCallback) _disconnectCallback(info); }
         void onError(const NRtError& error) override { if (_errorCallback) _errorCallback(error); }
         void onChannelMessage(const NChannelMessage& message) override { if (_channelMessageCallback) _channelMessageCallback(message); }
-        void onChannelPresence(const NChannelPresenceEvent& presence) override { if (_channelPresenceCallback) _channelPresenceCallback(presence); }
-        void onMatchmakerMatched(NMatchmakerMatchedPtr matched) override { if (_matchmakerMatchedCallback) _matchmakerMatchedCallback(matched); }
-        void onMatchData(const NMatchData& matchData) override { if (_matchDataCallback) _matchDataCallback(matchData); }
-        void onMatchPresence(const NMatchPresenceEvent& matchPresence) override { if (_matchPresenceCallback) _matchPresenceCallback(matchPresence); }
-        void onNotifications(const NNotificationList& notifications) override { if (_notificationsCallback) _notificationsCallback(notifications); }
-        void onParty(const NParty& party) override { if (_partyCallback) _partyCallback(party); }
-        void onPartyClosed(const NPartyClose& partyClosed) override { if (_partyClosedCallback) _partyClosedCallback(partyClosed); }
-        void onPartyData(const NPartyData& partyData) override { if (_partyDataCallback) _partyDataCallback(partyData); }
-        void onPartyJoinRequest(const NPartyJoinRequest& partyJoinRequest) override { if (_partyJoinRequestCallback) _partyJoinRequestCallback(partyJoinRequest); }
-        void onPartyLeader(const NPartyLeader& partyLeader) override { if (_partyLeaderCallback) _partyLeaderCallback(partyLeader); }
-        void onPartyMatchmakerTicket(const NPartyMatchmakerTicket& partyMatchmakerTicket) override { if (_partyMatchmakerTicketCallback) _partyMatchmakerTicketCallback(partyMatchmakerTicket); }
-        void onPartyPresence(const NPartyPresenceEvent& partyPresence) override { if (_partyPresenceCallback) _partyPresenceCallback(partyPresence); }
-        void onStatusPresence(const NStatusPresenceEvent& presence) override { if (_statusPresenceCallback) _statusPresenceCallback(presence); }
-        void onStreamPresence(const NStreamPresenceEvent& presence) override { if (_streamPresenceCallback) _streamPresenceCallback(presence); }
-        void onStreamData(const NStreamData& data) override { if (_streamDataCallback) _streamDataCallback(data); }
+        void onChannelPresence(const NRtChannelPresenceEvent& presence) override { if (_channelPresenceCallback) _channelPresenceCallback(presence); }
+        void onMatchmakerMatched(NRtMatchmakerMatchedPtr matched) override { if (_matchmakerMatchedCallback) _matchmakerMatchedCallback(matched); }
+        void onMatchData(const NRtMatchData& matchData) override { if (_matchDataCallback) _matchDataCallback(matchData); }
+        void onMatchPresence(const NRtMatchPresenceEvent& matchPresence) override { if (_matchPresenceCallback) _matchPresenceCallback(matchPresence); }
+        void onNotifications(const NRtNotifications& notifications) override { if (_notificationsCallback) _notificationsCallback(notifications); }
+        void onParty(const NRtParty& party) override { if (_partyCallback) _partyCallback(party); }
+        void onPartyClosed(const NRtPartyClose& partyClosed) override { if (_partyClosedCallback) _partyClosedCallback(partyClosed); }
+        void onPartyData(const NRtPartyData& partyData) override { if (_partyDataCallback) _partyDataCallback(partyData); }
+        void onPartyJoinRequest(const NRtPartyJoinRequest& partyJoinRequest) override { if (_partyJoinRequestCallback) _partyJoinRequestCallback(partyJoinRequest); }
+        void onPartyLeader(const NRtPartyLeader& partyLeader) override { if (_partyLeaderCallback) _partyLeaderCallback(partyLeader); }
+        void onPartyMatchmakerTicket(const NRtPartyMatchmakerTicket& partyMatchmakerTicket) override { if (_partyMatchmakerTicketCallback) _partyMatchmakerTicketCallback(partyMatchmakerTicket); }
+        void onPartyPresence(const NRtPartyPresenceEvent& partyPresence) override { if (_partyPresenceCallback) _partyPresenceCallback(partyPresence); }
+        void onStatusPresence(const NRtStatusPresenceEvent& presence) override { if (_statusPresenceCallback) _statusPresenceCallback(presence); }
+        void onStreamPresence(const NRtStreamPresenceEvent& presence) override { if (_streamPresenceCallback) _streamPresenceCallback(presence); }
+        void onStreamData(const NRtStreamData& data) override { if (_streamDataCallback) _streamDataCallback(data); }
 
     protected:
         ConnectCallback _connectCallback;

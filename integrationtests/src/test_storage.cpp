@@ -30,8 +30,8 @@ void test_writeStorageInvalidArgument() {
   NTest test(__func__);
 
   auto successCallback = [&test](NSessionPtr session) {
-    std::vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    std::vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
 
     obj.collection = "candies";
     obj.key = "test";
@@ -54,8 +54,8 @@ void test_writeStorage() {
 
   auto successCallback = [&test](NSessionPtr session) {
     auto writeSuccessCallback = [&test, session](const NStorageObjectAcks& acks) {
-      if (acks.size() == 1) {
-        NLOG_INFO("write ok. version: " + acks[0].version);
+      if (acks.acks.size() == 1) {
+        NLOG_INFO("write ok. version: " + acks.acks[0].version);
 
         auto successCallback = [&test](NStorageObjectListPtr list) {
           NLOG_INFO("objects count: " + std::to_string(list->objects.size()));
@@ -69,14 +69,14 @@ void test_writeStorage() {
       }
     };
 
-    std::vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    std::vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
 
     obj.collection = "candies";
     obj.key = "Ice cream";
     obj.value = "{ \"price\": 25 }";
-    obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-    obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+    obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+    obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
 
     objects.push_back(obj);
 
@@ -95,8 +95,8 @@ void test_writeStorageCursor() {
     size_t numCandies = 25;
 
     auto writeSuccessCallback = [&test, session, numCandies](const NStorageObjectAcks& acks) {
-      if (acks.size() == numCandies) {
-        NLOG_INFO("write ok. version: " + acks[0].version);
+      if (acks.acks.size() == numCandies) {
+        NLOG_INFO("write ok. version: " + acks.acks[0].version);
 
         auto firstListCallback = [&test, session](NStorageObjectListPtr list) {
           NLOG_INFO("cursor : " + list->cursor);
@@ -115,15 +115,15 @@ void test_writeStorageCursor() {
       }
     };
 
-    std::vector<NStorageObjectWrite> objects;
+    std::vector<NWriteStorageObject> objects;
 
     for (size_t i = 0; i < numCandies; i++) {
-      NStorageObjectWrite obj;
+      NWriteStorageObject obj;
       obj.collection = "candies";
       obj.key = "Ice cream " + std::to_string(i);
       obj.value = "{ \"price\": 25 }";
-      obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-      obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+      obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+      obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
       objects.push_back(obj);
     }
 
@@ -144,13 +144,13 @@ void test_readStorageObjects() {
     test.addSession(session);
     string userId = session->getUserId();
 
-    vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
     obj.collection = "test_collection";
     obj.key = "test_key";
     obj.value = "{ \"data\": \"hello\" }";
-    obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-    obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+    obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+    obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
     objects.push_back(obj);
 
     test.client->writeStorageObjectsAsync(session, objects).get();
@@ -164,7 +164,7 @@ void test_readStorageObjects() {
 
     NStorageObjects result = test.client->readStorageObjectsAsync(session, readIds).get();
     // Nakama normalizes JSON whitespace, so compare against the compact form
-    test.stopTest(result.size() == 1 && result[0].value.find("hello") != string::npos);
+    test.stopTest(result.objects.size() == 1 && result.objects[0].value.find("hello") != string::npos);
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));
     test.stopTest(false);
@@ -179,13 +179,13 @@ void test_deleteStorageObjects() {
     auto session = test.client->authenticateCustomAsync(TestGuid::newGuid(), "", true).get();
     test.addSession(session);
 
-    vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
     obj.collection = "test_collection";
     obj.key = "to_delete";
     obj.value = "{ \"temp\": true }";
-    obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-    obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+    obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+    obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
     objects.push_back(obj);
 
     NStorageObjectAcks acks = test.client->writeStorageObjectsAsync(session, objects).get();
@@ -194,7 +194,7 @@ void test_deleteStorageObjects() {
     NDeleteStorageObjectId deleteId;
     deleteId.collection = "test_collection";
     deleteId.key = "to_delete";
-    deleteId.version = acks[0].version;
+    deleteId.version = acks.acks[0].version;
     deleteIds.push_back(deleteId);
 
     test.client->deleteStorageObjectsAsync(session, deleteIds).get();
@@ -216,8 +216,8 @@ void test_writeStorage_invalidJson() {
     auto session = test.client->authenticateCustomAsync(TestGuid::newGuid(), "", true).get();
     test.addSession(session);
 
-    vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
     obj.collection = "test_collection";
     obj.key = "bad_json";
     obj.value = "not valid json";
@@ -242,19 +242,19 @@ void test_writeStorageMultiple() {
     test.addSession(session);
     string collection = "multi_" + TestGuid::newGuid();
 
-    vector<NStorageObjectWrite> objects;
+    vector<NWriteStorageObject> objects;
     for (int i = 0; i < 3; i++) {
-      NStorageObjectWrite obj;
+      NWriteStorageObject obj;
       obj.collection = collection;
       obj.key = "key_" + to_string(i);
       obj.value = "{ \"index\": " + to_string(i) + " }";
-      obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-      obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+      obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+      obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
       objects.push_back(obj);
     }
 
     NStorageObjectAcks acks = test.client->writeStorageObjectsAsync(session, objects).get();
-    test.stopTest(acks.size() == 3);
+    test.stopTest(acks.acks.size() == 3);
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));
     test.stopTest(false);
@@ -269,8 +269,8 @@ void test_writeStorage_emptyCollection() {
     auto session = test.client->authenticateCustomAsync(TestGuid::newGuid(), "", true).get();
     test.addSession(session);
 
-    vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
     obj.collection = "";
     obj.key = "test_key";
     obj.value = "{ \"data\": 1 }";
@@ -294,8 +294,8 @@ void test_writeStorage_emptyKey() {
     auto session = test.client->authenticateCustomAsync(TestGuid::newGuid(), "", true).get();
     test.addSession(session);
 
-    vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
     obj.collection = "test_collection";
     obj.key = "";
     obj.value = "{ \"data\": 1 }";
@@ -320,13 +320,13 @@ void test_writeStorage_publicRead() {
     test.addSession(session);
     string collection = "public_" + TestGuid::newGuid();
 
-    vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
     obj.collection = collection;
     obj.key = "public_key";
     obj.value = "{ \"visible\": true }";
-    obj.permissionRead = NStoragePermissionRead::PUBLIC_READ;
-    obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+    obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::PUBLIC_READ);
+    obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
     objects.push_back(obj);
 
     test.client->writeStorageObjectsAsync(session, objects).get();
@@ -369,7 +369,7 @@ void test_readStorage_nonExistent() {
     readIds.push_back(readId);
 
     NStorageObjects result = test.client->readStorageObjectsAsync(session, readIds).get();
-    test.stopTest(result.empty());
+    test.stopTest(result.objects.empty());
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));
     test.stopTest(false);
@@ -386,14 +386,14 @@ void test_readStorage_multiple() {
     string userId = session->getUserId();
     string collection = "readmulti_" + TestGuid::newGuid();
 
-    vector<NStorageObjectWrite> objects;
+    vector<NWriteStorageObject> objects;
     for (int i = 0; i < 2; i++) {
-      NStorageObjectWrite obj;
+      NWriteStorageObject obj;
       obj.collection = collection;
       obj.key = "key_" + to_string(i);
       obj.value = "{ \"i\": " + to_string(i) + " }";
-      obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-      obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+      obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+      obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
       objects.push_back(obj);
     }
 
@@ -409,7 +409,7 @@ void test_readStorage_multiple() {
     }
 
     NStorageObjects result = test.client->readStorageObjectsAsync(session, readIds).get();
-    test.stopTest(result.size() == 2);
+    test.stopTest(result.objects.size() == 2);
   } catch (const std::exception& e) {
     NLOG_INFO("test failed: " + std::string(e.what()));
     test.stopTest(false);
@@ -425,14 +425,14 @@ void test_deleteStorage_multiple() {
     test.addSession(session);
     string collection = "delmulti_" + TestGuid::newGuid();
 
-    vector<NStorageObjectWrite> objects;
+    vector<NWriteStorageObject> objects;
     for (int i = 0; i < 2; i++) {
-      NStorageObjectWrite obj;
+      NWriteStorageObject obj;
       obj.collection = collection;
       obj.key = "key_" + to_string(i);
       obj.value = "{ \"i\": " + to_string(i) + " }";
-      obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-      obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+      obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+      obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
       objects.push_back(obj);
     }
 
@@ -443,7 +443,7 @@ void test_deleteStorage_multiple() {
       NDeleteStorageObjectId deleteId;
       deleteId.collection = collection;
       deleteId.key = "key_" + to_string(i);
-      deleteId.version = acks[i].version;
+      deleteId.version = acks.acks[i].version;
       deleteIds.push_back(deleteId);
     }
 
@@ -466,14 +466,14 @@ void test_listStorage_withLimit() {
     test.addSession(session);
     string collection = "limitcol_" + TestGuid::newGuid();
 
-    vector<NStorageObjectWrite> objects;
+    vector<NWriteStorageObject> objects;
     for (int i = 0; i < 5; i++) {
-      NStorageObjectWrite obj;
+      NWriteStorageObject obj;
       obj.collection = collection;
       obj.key = "key_" + to_string(i);
       obj.value = "{ \"i\": " + to_string(i) + " }";
-      obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-      obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+      obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+      obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
       objects.push_back(obj);
     }
 
