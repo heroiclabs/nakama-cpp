@@ -579,7 +579,7 @@ void fromJson(const rapidjson::Value& json, NAccountProvider& result) {
                 NVariant protoValue;
                 if (it->value.IsString())      protoValue = std::string(it->value.GetString());
                 else if (it->value.IsInt())    protoValue = static_cast<int32_t>(it->value.GetInt());
-                else if (it->value.IsDouble()) protoValue = it->value.GetDouble();
+                else if (it->value.IsNumber()) protoValue = it->value.GetDouble();
                 else if (it->value.IsBool())   protoValue = it->value.GetBool();
                 result.payload.emplace(it->name.GetString(), std::move(protoValue));
             }
@@ -2507,7 +2507,7 @@ void fromJson(const rapidjson::Value& json, NListLeaderboardRecordsAroundOwnerRe
     }
     if (json.HasMember("limit")) {
         const auto& v = json["limit"];
-        if (v.IsInt()) result.limit = v.GetInt();
+        if (v.IsUint()) result.limit = v.GetUint();
     }
     if (json.HasMember("owner_id")) {
         const auto& v = json["owner_id"];
@@ -2738,7 +2738,7 @@ void fromJson(const rapidjson::Value& json, NListTournamentRecordsAroundOwnerReq
     }
     if (json.HasMember("limit")) {
         const auto& v = json["limit"];
-        if (v.IsInt()) result.limit = v.GetInt();
+        if (v.IsUint()) result.limit = v.GetUint();
     }
     if (json.HasMember("owner_id")) {
         const auto& v = json["owner_id"];
@@ -2831,19 +2831,19 @@ void fromJson(const rapidjson::Value& json, NListTournamentsRequest& result) {
     if (!json.IsObject()) return;
     if (json.HasMember("category_start")) {
         const auto& v = json["category_start"];
-        if (v.IsInt()) result.categoryStart = v.GetInt();
+        if (v.IsUint()) result.categoryStart = v.GetUint();
     }
     if (json.HasMember("category_end")) {
         const auto& v = json["category_end"];
-        if (v.IsInt()) result.categoryEnd = v.GetInt();
+        if (v.IsUint()) result.categoryEnd = v.GetUint();
     }
     if (json.HasMember("start_time")) {
         const auto& v = json["start_time"];
-        if (v.IsInt()) result.startTime = v.GetInt();
+        if (v.IsUint()) result.startTime = v.GetUint();
     }
     if (json.HasMember("end_time")) {
         const auto& v = json["end_time"];
-        if (v.IsInt()) result.endTime = v.GetInt();
+        if (v.IsUint()) result.endTime = v.GetUint();
     }
     if (json.HasMember("limit")) {
         const auto& v = json["limit"];
@@ -4021,7 +4021,7 @@ void fromJson(const rapidjson::Value& json, NValidateIAPPurchaseRequest& result)
                 NVariant protoValue;
                 if (it->value.IsString())      protoValue = std::string(it->value.GetString());
                 else if (it->value.IsInt())    protoValue = static_cast<int32_t>(it->value.GetInt());
-                else if (it->value.IsDouble()) protoValue = it->value.GetDouble();
+                else if (it->value.IsNumber()) protoValue = it->value.GetDouble();
                 else if (it->value.IsBool())   protoValue = it->value.GetBool();
                 result.payload.emplace(it->name.GetString(), std::move(protoValue));
             }
@@ -4070,7 +4070,7 @@ void fromJson(const rapidjson::Value& json, NValidateIAPSubscriptionRequest& res
                 NVariant protoValue;
                 if (it->value.IsString())      protoValue = std::string(it->value.GetString());
                 else if (it->value.IsInt())    protoValue = static_cast<int32_t>(it->value.GetInt());
-                else if (it->value.IsDouble()) protoValue = it->value.GetDouble();
+                else if (it->value.IsNumber()) protoValue = it->value.GetDouble();
                 else if (it->value.IsBool())   protoValue = it->value.GetBool();
                 result.payload.emplace(it->name.GetString(), std::move(protoValue));
             }

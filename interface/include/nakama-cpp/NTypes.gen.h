@@ -794,13 +794,13 @@ struct NLeaderboard {
   /// The ID of the leaderboard.
   std::string id;
   /// ASC(0) or DESC(1) sort mode of scores in the leaderboard.
-  int32_t sortOrder = 0;
+  uint32_t sortOrder = 0;
   /// BEST, SET, INCREMENT or DECREMENT operator mode of the leaderboard.
   NOperator operator_ = static_cast<NOperator>(0);
   /// The UNIX time when the leaderboard was previously reset. A computed value.
-  int32_t prevReset = 0;
+  uint32_t prevReset = 0;
   /// The UNIX time when the leaderboard is next playable. A computed value.
-  int32_t nextReset = 0;
+  uint32_t nextReset = 0;
   /// Additional information stored as a JSON object.
   std::string metadata;
   /// The UNIX time (for gRPC clients) or ISO string (for REST clients) when the leaderboard was created.
@@ -846,7 +846,7 @@ struct NLeaderboardRecord {
   /// The rank of this record.
   int64_t rank = 0;
   /// The maximum number of score updates allowed by the owner.
-  int32_t maxNumScore = 0;
+  uint32_t maxNumScore = 0;
 
 };
 using NLeaderboardRecordPtr = std::shared_ptr<NLeaderboardRecord>;
@@ -990,7 +990,7 @@ struct NListLeaderboardRecordsAroundOwnerRequest {
   /// The ID of the tournament to list for.
   std::string leaderboardId;
   /// Max number of records to return. Between 1 and 100.
-  std::optional<int32_t> limit;
+  std::optional<uint32_t> limit;
   /// The owner to retrieve records around.
   std::string ownerId;
   /// Expiry in seconds (since epoch) to begin fetching records from.
@@ -1074,7 +1074,7 @@ struct NListTournamentRecordsAroundOwnerRequest {
   /// The ID of the tournament to list for.
   std::string tournamentId;
   /// Max number of records to return. Between 1 and 100.
-  std::optional<int32_t> limit;
+  std::optional<uint32_t> limit;
   /// The owner to retrieve records around.
   std::string ownerId;
   /// Expiry in seconds (since epoch) to begin fetching records from.
@@ -1104,13 +1104,13 @@ using NListTournamentRecordsRequestPtr = std::shared_ptr<NListTournamentRecordsR
 /// List active/upcoming tournaments based on given filters.
 struct NListTournamentsRequest {
   /// The start of the categories to include. Defaults to 0.
-  std::optional<int32_t> categoryStart;
+  std::optional<uint32_t> categoryStart;
   /// The end of the categories to include. Defaults to 128.
-  std::optional<int32_t> categoryEnd;
+  std::optional<uint32_t> categoryEnd;
   /// The start time for tournaments. Defaults to epoch.
-  std::optional<int32_t> startTime;
+  std::optional<uint32_t> startTime;
   /// The end time for tournaments. Defaults to +1 year from current Unix time.
-  std::optional<int32_t> endTime;
+  std::optional<uint32_t> endTime;
   /// Max number of records to return. Between 1 and 100.
   std::optional<int32_t> limit;
   /// A next page cursor for listings (optional).
@@ -1340,21 +1340,21 @@ struct NTournament {
   /// The description of the tournament. May be blank.
   std::string description;
   /// The category of the tournament. e.g. "vip" could be category 1.
-  int32_t category = 0;
+  uint32_t category = 0;
   /// ASC (0) or DESC (1) sort mode of scores in the tournament.
-  int32_t sortOrder = 0;
+  uint32_t sortOrder = 0;
   /// The current number of players in the tournament.
-  int32_t size = 0;
+  uint32_t size = 0;
   /// The maximum number of players for the tournament.
-  int32_t maxSize = 0;
+  uint32_t maxSize = 0;
   /// The maximum score updates allowed per player for the current tournament.
-  int32_t maxNumScore = 0;
+  uint32_t maxNumScore = 0;
   /// True if the tournament is active and can enter. A computed value.
   bool canEnter = false;
   /// The UNIX time when the tournament stops being active until next reset. A computed value.
-  int32_t endActive = 0;
+  uint32_t endActive = 0;
   /// The UNIX time when the tournament is next playable. A computed value.
-  int32_t nextReset = 0;
+  uint32_t nextReset = 0;
   /// Additional information stored as a JSON object.
   std::string metadata;
   /// The UNIX time (for gRPC clients) or ISO string (for REST clients) when the tournament was created.
@@ -1364,11 +1364,11 @@ struct NTournament {
   /// The UNIX time (for gRPC clients) or ISO string (for REST clients) when the tournament will be stopped.
   NTimestamp endTime = 0;
   /// Duration of the tournament in seconds.
-  int32_t duration = 0;
+  uint32_t duration = 0;
   /// The UNIX time when the tournament start being active. A computed value.
-  int32_t startActive = 0;
+  uint32_t startActive = 0;
   /// The UNIX time when the tournament was last reset. A computed value.
-  int32_t prevReset = 0;
+  uint32_t prevReset = 0;
   /// Operator.
   NOperator operator_ = static_cast<NOperator>(0);
   /// Whether the leaderboard was created authoritatively or not.
