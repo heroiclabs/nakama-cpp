@@ -8,10 +8,28 @@ The format is based on [keep a changelog](http://keepachangelog.com/) and this p
 
 ## Breaking changes
 - Switch to std::optional and require C++17 because of it.
+- Data types are now generated from the Nakama, realtime and Satori protocol definitions.
+The hand-written headers under `nakama-cpp/data` and `nakama-cpp/realtime/rtdata` are replaced by `NTypes.gen.h`, `NRtTypes.gen.h` and `satori/STypes.gen.h`;
+some type and field names changed accordingly.
+- `RtErrorCode` is removed. `NRtError::code` holds the server's `NRtErrorCode` for server errors and an `ErrorCode` (`ConnectionError`, `InternalError`, `CancelledByUser`) for client-side errors.
+
+## Added
+- Automatic retries of transient errors (connection errors and HTTP 5xx) with exponential backoff and full jitter, configured per call with a trailing `NRetryConfig` / `SRetryConfig` parameter. Retries stop after `MAX_TOTAL_RETRY_TIME` (60 seconds).
+- Automatic session refresh: a session that is about to expire is refreshed before the request, and the new session is passed to `onSessionRefreshed`.
+- Satori integration tests
+- Tests for retries and session refresh.
+- `Taskfile.yml` tasks for builds (`build:*`) and tests (`test:linux`, `test:windows`, `test:mac`).
 
 ## Fixed
 - Fixed libHttpClient builds
 - Improved android build: AAR packaging now includes necessary headers
+- `updateAccount` and `updateGroup` can clear a field by passing an empty string.
+- `writeTournamentRecordAsync` wrote to the leaderboard endpoint instead of the tournament endpoint.
+- `NRtClient::sendMatchDataAsync` ignored its `presences` argument and sent the data to everyone in the match.
+- Realtime requests pending when the connection drops now fail with `ConnectionError`, and client-side realtime errors are named in `toString(NRtError)`.
+- Satori `serverEvent` sent no authorization and always failed.
+- Satori errors now carry the server's error code (`Unauthenticated`, `NotFound`, `InvalidArgument`, ...) instead of `Unknown`.
+- Fix the gRPC client (`WITH_GRPC_CLIENT=ON`) builds.
 
 ## Changed
 - Removed support for Windows 7

@@ -38,18 +38,18 @@ void test_rt_create_party() {
   test1.rtClient->connectAsync(session, createStatus, NTest::RtProtocol).get();
   test2.rtClient->connectAsync(session2, createStatus, NTest::RtProtocol).get();
 
-  const NParty& party = test1.rtClient->createPartyAsync(true, 2).get();
+  const NRtParty& party = test1.rtClient->createPartyAsync(true, 2).get();
 
   std::promise<void> partyJoinPromise;
   std::promise<void> partyDataPromise;
 
-  auto partyJoinCallback = [&partyJoinPromise](const NParty& party) { partyJoinPromise.set_value(); };
+  auto partyJoinCallback = [&partyJoinPromise](const NRtParty& party) { partyJoinPromise.set_value(); };
 
   test2.listener.setPartyCallback(partyJoinCallback);
 
-  test1.listener.setPartyDataCallback([&partyDataPromise](const NPartyData& data) { partyDataPromise.set_value(); });
+  test1.listener.setPartyDataCallback([&partyDataPromise](const NRtPartyData& data) { partyDataPromise.set_value(); });
 
-  test2.rtClient->joinPartyAsync(party.id).get();
+  test2.rtClient->joinPartyAsync(party.partyId).get();
 
   test1.stopTest(true);
   test2.stopTest(true);
@@ -69,11 +69,11 @@ void test_rt_party_matchmaker() {
   test2.rtClient->connectAsync(session2, createStatus, NTest::RtProtocol).get();
 
   auto party1 = test1.rtClient->createPartyAsync(false, 1).get();
-  auto ticket1 = test1.rtClient->addMatchmakerPartyAsync(party1.id, "*", 2, 2).get();
+  auto ticket1 = test1.rtClient->addMatchmakerPartyAsync(party1.partyId, "*", 2, 2).get();
   test1.stopTest(ticket1.ticket != "");
 
   auto party2 = test2.rtClient->createPartyAsync(false, 1).get();
-  auto ticket2 = test2.rtClient->addMatchmakerPartyAsync(party2.id, "*", 2, 2).get();
+  auto ticket2 = test2.rtClient->addMatchmakerPartyAsync(party2.partyId, "*", 2, 2).get();
   test2.stopTest(ticket2.ticket != "");
 }
 

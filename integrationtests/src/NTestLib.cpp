@@ -50,6 +50,9 @@ void test_stress();
 void test_realtime();
 void test_throughput();
 void test_cancellation();
+void test_autoRefresh();
+void test_retry();
+void test_satori();
 
 static void runSuiteSafely(const char* suiteName, void (*suite)()) {
   try {
@@ -128,6 +131,9 @@ int runAllTests(
   startSuite("test_realtime", test_realtime);
   startSuite("test_throughput", test_throughput);
   startSuite("test_cancellation", test_cancellation);
+  startSuite("test_autoRefresh", test_autoRefresh);
+  startSuite("test_retry", test_retry);
+  startSuite("test_satori", test_satori);
 
 #ifndef ANDROID
   for (auto& t : threads) {

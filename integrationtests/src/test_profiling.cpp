@@ -64,13 +64,13 @@ void test_profiling_storageLatency() {
     auto start = chrono::steady_clock::now();
 
     for (int i = 0; i < iterations; i++) {
-      vector<NStorageObjectWrite> objects;
-      NStorageObjectWrite obj;
+      vector<NWriteStorageObject> objects;
+      NWriteStorageObject obj;
       obj.collection = "profiling";
       obj.key = "item_" + to_string(i);
       obj.value = "{ \"index\": " + to_string(i) + " }";
-      obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-      obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+      obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+      obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
       objects.push_back(obj);
 
       test.client->writeStorageObjectsAsync(session, objects).get();

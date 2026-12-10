@@ -1,5 +1,5 @@
 /*
- * Copyright 2019 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,7 +23,7 @@
 #undef NMODULE_NAME
 #define NMODULE_NAME "Nakama::DefaultSession"
 
-namespace Nakama {
+NAKAMA_NAMESPACE_BEGIN
 
 using namespace std;
 
@@ -31,7 +31,7 @@ DefaultSession::DefaultSession(const std::string& token, const std::string& refr
     : _token(token), _created(created), _refresh_token(refreshToken) {
   _create_time = getUnixTimestampMs();
 
-  std::string tokenJson = this->jwtUnpack(token);
+  std::string tokenJson = getJwtPayload(token);
 
   rapidjson::Document document;
 
@@ -75,25 +75,23 @@ DefaultSession::DefaultSession(const std::string& token, const std::string& refr
 
     // Check if empty in case server has not updated to use refresh tokens yet.
     if (!refreshToken.empty()) {
-      std::string refreshTokenJson = this->jwtUnpack(refreshToken);
-
-      rapidjson::Document doc;
-
-      if (doc.Parse(refreshTokenJson).HasParseError()) {
-        NLOG_ERROR("Parse JSON failed for refresh token.");
-        return;
-      }
-
-      if (doc.HasMember("exp")) {
-        auto& jsonExp = doc["exp"];
-        if (jsonExp.IsNumber()) {
-          _refresh_expire_time = (jsonExp.GetUint64()) * 1000ULL;
-        }
-      } else {
+      _refresh_expire_time = getJwtExpiresAtMs(refreshToken);
+      if (_refresh_expire_time == 0) {
         NLOG_ERROR("Could not find expiry on refresh token.");
       }
     }
   }
+}
+
+NSessionPtr DefaultSession::fromJson(const std::string& json) {
+  rapidjson::Document doc;
+  if (doc.Parse(json.c_str()).HasParseError() || !doc.IsObject())
+    return nullptr;
+  auto stringField = [&doc](const char* name) -> std::string {
+    return doc.HasMember(name) && doc[name].IsString() ? doc[name].GetString() : "";
+  };
+  const bool created = doc.HasMember("created") && doc["created"].IsBool() && doc["created"].GetBool();
+  return std::make_shared<DefaultSession>(stringField("token"), stringField("refresh_token"), created);
 }
 
 const std::string& DefaultSession::getAuthToken() const { return _token; }
@@ -133,25 +131,4 @@ NSessionPtr restoreSession(const std::string& token, const std::string& refreshT
   return NSessionPtr(new DefaultSession(token, refreshToken, false));
 }
 
-std::string DefaultSession::jwtUnpack(std::string token) {
-  // Hack decode JSON payload from JWT
-  // first we narrow down to the segment between the first two '.'
-  size_t dotIndex1 = token.find('.');
-  if (dotIndex1 != string::npos) {
-    ++dotIndex1;
-    size_t dotIndex2 = token.find('.', dotIndex1);
-
-    if (dotIndex2 != string::npos) {
-      std::string payload = token.substr(dotIndex1, dotIndex2 - dotIndex1);
-
-      // the segment is base64 encoded, so decode it...
-      std::string json = base64DecodeUrl(payload);
-      return json;
-    }
-  }
-
-  NLOG_ERROR("Could not unpack JWT.");
-  return "";
-}
-
-} // namespace Nakama
+NAKAMA_NAMESPACE_END

@@ -75,15 +75,18 @@ std::cout << "Session has expired: " << session->isExpired() << std::endl;
 std::cout << "Session expires at: " << session->getExpireTime() << std::endl;
 ```
 
-It is recommended to store the auth token from the session and check at startup if it has expired. If the token has expired you must reauthenticate. The expiry time of the token can be changed as a setting in the server.
+It is recommended to store the auth and refresh tokens from the session and restore them at startup. The expiry time of the tokens can be changed as a setting in the server.
 
 ```cpp
-string authtoken = "restored from somewhere";
-NSessionPtr session = restoreSession(authtoken);
-if (session->isExpired()) {
+string authToken = "restored from somewhere";
+string refreshToken = "restored from somewhere";
+NSessionPtr session = restoreSession(authToken, refreshToken);
+if (session->isRefreshExpired()) {
     std::cout << "Session has expired. Must reauthenticate!" << std::endl;
 }
 ```
+
+A session whose auth token has expired, or is about to, is refreshed automatically before the next request, as long as its refresh token is still valid. See [Retries and session refresh](#retries-and-session-refresh).
 
 ### Requests
 
@@ -100,6 +103,21 @@ auto successCallback = [](const NAccount& account)
 };
 
 client->getAccount(session, successCallback, errorCallback);
+```
+
+### Retries and session refresh
+
+Every client method takes an optional trailing `NRetryConfig`:
+
+- Transient errors (connection errors and HTTP 5xx) are retried up to `maxRetries` times (default 4), with exponential backoff and full jitter starting from `baseDelayMs` (default 500 ms). No retry is made more than `NRetryConfig::MAX_TOTAL_RETRY_TIME` (60 seconds) after the request was first sent.
+- If the session is about to expire (within `NRetryConfig::SESSION_REFRESH_BUFFER`, or half of the token lifetime if that is shorter), it is refreshed before the request is sent. The session you passed in is not modified; the new one is passed to `onSessionRefreshed`, so store it and use it for later requests.
+
+```cpp
+NRetryConfig retryConfig;
+retryConfig.maxRetries = 2;
+retryConfig.onSessionRefreshed = [this](NSessionPtr refreshed) { _session = refreshed; };
+
+client->getAccount(session, successCallback, errorCallback, retryConfig);
 ```
 
 ### Realtime client
@@ -120,6 +138,27 @@ rtClient->connect(session, createStatus);
 ```
 
 Don't forget to call `tick` method. See [Tick](#tick) section for details.
+
+### Satori client
+
+The SDK also includes a client for [Satori](https://heroiclabs.com/satori/). It uses the same parameters and transports; the server key is a Satori API key, and the default port is 7450.
+
+```cpp
+#include <nakama-cpp/satori/SatoriClientFactory.h>
+
+NClientParameters parameters;
+parameters.serverKey = "<satori api key>";
+parameters.host = "127.0.0.1";
+Satori::SClientPtr satori = Satori::createRestClient(parameters, createDefaultHttpTransport(parameters.platformParams));
+
+satori->authenticate("<identity id>", {}, {}, [&](Satori::SSessionPtr session) {
+    satori->getFlags(session, {}, [](const Satori::SFlagList& flags) {
+        std::cout << "flags: " << flags.flags.size() << std::endl;
+    });
+});
+```
+
+Like the Nakama client, it must be ticked, and every method takes an optional trailing `SRetryConfig`.
 
 ### Logging
 
@@ -320,6 +359,8 @@ Next, build the SDK:
 cmake --build build/linux-amd64 --config MinSizeRel --target install
 ```
 
+The same steps are available as [Task](https://taskfile.dev) tasks.
+
 ### Linux
 
 To build Linux release you can use provided Docker image like following:
@@ -367,6 +408,16 @@ Example use:
 ```
 cmake --preset linux-amd64 -DADDRESS_SANITIZER=ON
 ```
+
+## Tests
+
+Integration tests run against a local Nakama server started with Docker (`integrationtests/server`). Build and run them for your platform with:
+
+```
+task test           # or task test:linux, task test:windows, task test:mac
+```
+
+This starts the server, configures with `-DBUILD_TESTING=ON`, builds `nakama-sdk-test` and runs it. Use `task server:down` to stop the server.
 
 ## Release
 

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024 The Nakama Authors
+ * Copyright 2026 The Nakama Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,8 +18,9 @@
 
 #include <string>
 
-#include "nakama-cpp/satori/HardcodedLowLevelSatoriAPI.h"
 #include "nakama-cpp/satori/SClientInterface.h"
+#include "nakama-cpp/satori/SSessionInterface.h"
+#include "nakama-cpp/satori/STypes.gen.h"
 #include "nakama-cpp/satori/SatoriClientFactory.h"
 
 namespace Satori {
@@ -28,57 +29,84 @@ public:
   std::future<SSessionPtr> authenticateAsync(
       const std::string& id,
       const std::unordered_map<std::string, std::string>& defaultProperties,
-      const std::unordered_map<std::string, std::string>& customProperties) override;
+      const std::unordered_map<std::string, std::string>& customProperties,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SSessionPtr> authenticateRefreshAsync(SSessionPtr session) override;
+  std::future<SSessionPtr> authenticateRefreshAsync(SSessionPtr session, const SRetryConfig& retryConfig = {}) override;
 
-  std::future<void> authenticateLogoutAsync(SSessionPtr session) override;
+  std::future<void> authenticateLogoutAsync(SSessionPtr session, const SRetryConfig& retryConfig = {}) override;
 
-  std::future<void> deleteIdentityAsync(SSessionPtr session) override;
+  std::future<void> deleteIdentityAsync(SSessionPtr session, const SRetryConfig& retryConfig = {}) override;
 
-  std::future<void> postEventAsync(SSessionPtr session, const std::vector<SEvent>& events) override;
+  std::future<void>
+  postEventAsync(SSessionPtr session, const std::vector<SEvent>& events, const SRetryConfig& retryConfig = {}) override;
 
-  std::future<void> serverEventAsync(const std::vector<SEvent>& events) override;
+  std::future<void> serverEventAsync(const std::vector<SEvent>& events, const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SExperimentList> getExperimentsAsync(SSessionPtr session, const SGetExperimentsRequest& request) override;
+  std::future<SExperimentList> getExperimentsAsync(
+      SSessionPtr session,
+      const SGetExperimentsRequest& request,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SFlagList> getFlagsAsync(const std::string& httpKey, const SGetFlagsRequest& request) override;
+  std::future<SFlagList> getFlagsAsync(
+      const std::string& apiKey,
+      const SGetFlagsRequest& request,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SFlagList> getFlagsAsync(SSessionPtr session, const SGetFlagsRequest& request) override;
+  std::future<SFlagList>
+  getFlagsAsync(SSessionPtr session, const SGetFlagsRequest& request, const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SFlagOverrideList>
-  getFlagOverridesAsync(const std::string& httpKey, const SGetFlagsRequest& request) override;
+  std::future<SFlagOverrideList> getFlagOverridesAsync(
+      const std::string& apiKey,
+      const SGetFlagsRequest& request,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SFlagOverrideList> getFlagOverridesAsync(SSessionPtr session, const SGetFlagsRequest& request) override;
+  std::future<SFlagOverrideList> getFlagOverridesAsync(
+      SSessionPtr session,
+      const SGetFlagsRequest& request,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SLiveEventList> getLiveEventsAsync(SSessionPtr session, const SGetLiveEventsRequest& request) override;
+  std::future<SLiveEventList> getLiveEventsAsync(
+      SSessionPtr session,
+      const SGetLiveEventsRequest& request,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<void> joinLiveEventAsync(SSessionPtr session, const std::string& id) override;
+  std::future<void>
+  joinLiveEventAsync(SSessionPtr session, const std::string& id, const SRetryConfig& retryConfig = {}) override;
 
   std::future<SSessionPtr> identifyAsync(
       SSessionPtr session,
       const std::string& id,
       const std::unordered_map<std::string, std::string>& defaultProperties,
-      const std::unordered_map<std::string, std::string>& customProperties) override;
+      const std::unordered_map<std::string, std::string>& customProperties,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SProperties> listIdentityPropertiesAsync(SSessionPtr session) override;
+  std::future<SProperties>
+  listIdentityPropertiesAsync(SSessionPtr session, const SRetryConfig& retryConfig = {}) override;
 
   std::future<void> updatePropertiesAsync(
       SSessionPtr session,
       const std::unordered_map<std::string, std::string>& defaultProperties,
       const std::unordered_map<std::string, std::string>& customProperties,
-      const bool recompute) override;
+      const bool recompute,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<SGetMessageListResponse>
-  getMessagesAsync(SSessionPtr session, int32_t limit, bool forward, const std::string& cursor) override;
+  std::future<SGetMessageListResponse> getMessagesAsync(
+      SSessionPtr session,
+      int32_t limit,
+      bool forward,
+      const std::string& cursor,
+      const SRetryConfig& retryConfig = {}) override;
 
   std::future<void> updateMessageAsync(
       SSessionPtr session,
       const std::string& messageId,
-      const Nakama::NTimestamp readTime,
-      const Nakama::NTimestamp consumeTime) override;
+      const int64_t readTime,
+      const int64_t consumeTime,
+      const SRetryConfig& retryConfig = {}) override;
 
-  std::future<void> deleteMessageAsync(SSessionPtr session, const std::string& messageId) override;
+  std::future<void>
+  deleteMessageAsync(SSessionPtr session, const std::string& messageId, const SRetryConfig& retryConfig = {}) override;
 
 protected:
   int _port = 0;

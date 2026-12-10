@@ -33,7 +33,7 @@ void test_createAndDeleteNotifications() {
   test.rtClient->connectAsync(session, createStatus, NTest::RtProtocol).get();
 
   std::promise<void> notificationsPromise;
-  test.listener.setNotificationsCallback([&test, session, &notificationsPromise](const NNotificationList& list) {
+  test.listener.setNotificationsCallback([&test, session, &notificationsPromise](const NRtNotifications& list) {
     NLOG_INFO("Received notifications: " + std::to_string(list.notifications.size()));
 
     for (auto& notification : list.notifications) {
@@ -67,7 +67,7 @@ void test_createListAndDeleteNotifications() {
 
   // Wait for the notification to arrive via the RT listener before listing
   std::promise<void> notificationArrived;
-  test.listener.setNotificationsCallback([&notificationArrived](const NNotificationList&) {
+  test.listener.setNotificationsCallback([&notificationArrived](const NRtNotifications&) {
     notificationArrived.set_value();
   });
 

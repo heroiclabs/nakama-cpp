@@ -15,9 +15,10 @@
  */
 
 #include "NRtClient.h"
-#include "DataHelper.h"
 #include "NRtClientProtocol_Json.h"
 #include "NRtClientProtocol_Protobuf.h"
+#include "NRtTypes.proto.gen.h"
+#include "NTypes.proto.gen.h"
 #include "StrUtil.h"
 #include "nakama-cpp/NUtils.h"
 #include "nakama-cpp/log/NLogger.h"
@@ -181,7 +182,7 @@ void NRtClient::onTransportConnected() {
 void NRtClient::onTransportDisconnected(const NRtClientDisconnectInfo& info) {
   NLOG(NLogLevel::Debug, "code: %u, remote: %d, %s", info.code, info.remote, info.reason.c_str());
 
-  cancelAllRequests(RtErrorCode::DISCONNECTED);
+  cancelAllRequests(ErrorCode::ConnectionError);
 
   if (_listener) {
     _listener->onDisconnect(info);
@@ -191,8 +192,8 @@ void NRtClient::onTransportDisconnected(const NRtClientDisconnectInfo& info) {
     if (_connectPromise) {
       // assume we are disconnecting mid-connect
       _connectPromise->set_exception(
-          std::make_exception_ptr<NRtException>(
-              NRtException(NRtError(RtErrorCode::CONNECT_ERROR, "Disconnected while connecting."))));
+          std::make_exception_ptr<NRtException>(NRtException(
+              NRtError{static_cast<int32_t>(ErrorCode::ConnectionError), "Disconnected while connecting.", {}})));
       _connectPromise.reset(nullptr);
     }
   } catch (const std::future_error& e) {
@@ -208,7 +209,8 @@ void NRtClient::onTransportError(const std::string& description) {
 
   error.message = description;
   // TODO: don't guess, let transport report connection error explicitly
-  error.code = _transport->isConnected() ? RtErrorCode::TRANSPORT_ERROR : RtErrorCode::CONNECT_ERROR;
+  error.code = _transport->isConnected() ? static_cast<int32_t>(ErrorCode::InternalError)
+                                         : static_cast<int32_t>(ErrorCode::ConnectionError);
 
   NLOG_ERROR(toString(error));
 
@@ -219,8 +221,8 @@ void NRtClient::onTransportError(const std::string& description) {
   try {
     if (_connectPromise) {
       _connectPromise->set_exception(
-          std::make_exception_ptr<NRtException>(
-              NRtException(NRtError(RtErrorCode::CONNECT_ERROR, "An error occurred while connecting."))));
+          std::make_exception_ptr<NRtException>(NRtException(
+              NRtError{static_cast<int32_t>(ErrorCode::ConnectionError), "An error occurred while connecting.", {}})));
       _connectPromise.reset(nullptr);
     }
   } catch (const std::future_error& e) {
@@ -242,7 +244,7 @@ void NRtClient::onTransportMessage(const NBytes& data) {
   NRtError error;
 
   if (msg.has_error()) {
-    assign(error, msg.error());
+    fromProto(msg.error(), error);
 
     NLOG_ERROR(toString(error));
   }
@@ -253,67 +255,67 @@ void NRtClient::onTransportMessage(const NBytes& data) {
         _listener->onError(error);
       } else if (msg.has_channel_message()) {
         NChannelMessage channelMessage;
-        assign(channelMessage, msg.channel_message());
+        fromProto(msg.channel_message(), channelMessage);
         _listener->onChannelMessage(channelMessage);
       } else if (msg.has_channel_presence_event()) {
-        NChannelPresenceEvent channelPresenceEvent;
-        assign(channelPresenceEvent, msg.channel_presence_event());
+        NRtChannelPresenceEvent channelPresenceEvent;
+        fromProto(msg.channel_presence_event(), channelPresenceEvent);
         _listener->onChannelPresence(channelPresenceEvent);
       } else if (msg.has_match_data()) {
-        NMatchData matchData;
-        assign(matchData, msg.match_data());
+        NRtMatchData matchData;
+        fromProto(msg.match_data(), matchData);
         _listener->onMatchData(matchData);
       } else if (msg.has_match_presence_event()) {
-        NMatchPresenceEvent matchPresenceEvent;
-        assign(matchPresenceEvent, msg.match_presence_event());
+        NRtMatchPresenceEvent matchPresenceEvent;
+        fromProto(msg.match_presence_event(), matchPresenceEvent);
         _listener->onMatchPresence(matchPresenceEvent);
       } else if (msg.has_matchmaker_matched()) {
-        NMatchmakerMatchedPtr matchmakerMatched(new NMatchmakerMatched());
-        assign(*matchmakerMatched, msg.matchmaker_matched());
+        NRtMatchmakerMatchedPtr matchmakerMatched(new NRtMatchmakerMatched());
+        fromProto(msg.matchmaker_matched(), *matchmakerMatched);
         _listener->onMatchmakerMatched(matchmakerMatched);
       } else if (msg.has_notifications()) {
-        NNotificationList list;
-        assign(list, msg.notifications());
+        NRtNotifications list;
+        fromProto(msg.notifications(), list);
         _listener->onNotifications(list);
       } else if (msg.has_status_presence_event()) {
-        NStatusPresenceEvent event;
-        assign(event, msg.status_presence_event());
+        NRtStatusPresenceEvent event;
+        fromProto(msg.status_presence_event(), event);
         _listener->onStatusPresence(event);
       } else if (msg.has_stream_data()) {
-        NStreamData streamData;
-        assign(streamData, msg.stream_data());
+        NRtStreamData streamData;
+        fromProto(msg.stream_data(), streamData);
         _listener->onStreamData(streamData);
       } else if (msg.has_stream_presence_event()) {
-        NStreamPresenceEvent event;
-        assign(event, msg.stream_presence_event());
+        NRtStreamPresenceEvent event;
+        fromProto(msg.stream_presence_event(), event);
         _listener->onStreamPresence(event);
       } else if (msg.has_party()) {
-        NParty party;
-        assign(party, msg.party());
+        NRtParty party;
+        fromProto(msg.party(), party);
         _listener->onParty(party);
       } else if (msg.has_party_close()) {
-        NPartyClose partyClose;
-        assign(partyClose, msg.party_close());
+        NRtPartyClose partyClose;
+        fromProto(msg.party_close(), partyClose);
         _listener->onPartyClosed(partyClose);
       } else if (msg.has_party_data()) {
-        NPartyData partyData;
-        assign(partyData, msg.party_data());
+        NRtPartyData partyData;
+        fromProto(msg.party_data(), partyData);
         _listener->onPartyData(partyData);
       } else if (msg.has_party_join_request()) {
-        NPartyJoinRequest partyRequest;
-        assign(partyRequest, msg.party_join_request());
+        NRtPartyJoinRequest partyRequest;
+        fromProto(msg.party_join_request(), partyRequest);
         _listener->onPartyJoinRequest(partyRequest);
       } else if (msg.has_party_leader()) {
-        NPartyLeader partyLeader;
-        assign(partyLeader, msg.party_leader());
+        NRtPartyLeader partyLeader;
+        fromProto(msg.party_leader(), partyLeader);
         _listener->onPartyLeader(partyLeader);
       } else if (msg.has_party_matchmaker_ticket()) {
-        NPartyMatchmakerTicket partyTicket;
-        assign(partyTicket, msg.party_matchmaker_ticket());
+        NRtPartyMatchmakerTicket partyTicket;
+        fromProto(msg.party_matchmaker_ticket(), partyTicket);
         _listener->onPartyMatchmakerTicket(partyTicket);
       } else if (msg.has_party_presence_event()) {
-        NPartyPresenceEvent presenceEvent;
-        assign(presenceEvent, msg.party_presence_event());
+        NRtPartyPresenceEvent presenceEvent;
+        fromProto(msg.party_presence_event(), presenceEvent);
         _listener->onPartyPresence(presenceEvent);
       } else {
         onTransportError("Unknown message received");
@@ -354,10 +356,10 @@ void NRtClient::onTransportMessage(const NBytes& data) {
 
 void NRtClient::joinChat(
     const std::string& target,
-    NChannelType type,
+    NRtChannelJoinType type,
     const std::optional<bool>& persistence,
     const std::optional<bool>& hidden,
-    std::function<void(NChannelPtr)> successCallback,
+    std::function<void(NRtChannelPtr)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -376,8 +378,8 @@ void NRtClient::joinChat(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NChannelPtr channel(new NChannel());
-      assign(*channel, msg.channel());
+      NRtChannelPtr channel(new NRtChannel());
+      fromProto(msg.channel(), *channel);
       successCallback(channel);
     };
   }
@@ -409,7 +411,7 @@ void NRtClient::leaveChat(
 void NRtClient::writeChatMessage(
     const std::string& channelId,
     const std::string& content,
-    std::function<void(const NChannelMessageAck&)> successCallback,
+    std::function<void(const NRtChannelMessageAck&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -422,8 +424,8 @@ void NRtClient::writeChatMessage(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NChannelMessageAck ack;
-      assign(ack, msg.channel_message_ack());
+      NRtChannelMessageAck ack;
+      fromProto(msg.channel_message_ack(), ack);
       successCallback(ack);
     };
   }
@@ -436,7 +438,7 @@ void NRtClient::updateChatMessage(
     const std::string& channelId,
     const std::string& messageId,
     const std::string& content,
-    std::function<void(const NChannelMessageAck&)> successCallback,
+    std::function<void(const NRtChannelMessageAck&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -454,8 +456,8 @@ void NRtClient::updateChatMessage(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NChannelMessageAck ack;
-      assign(ack, msg.channel_message_ack());
+      NRtChannelMessageAck ack;
+      fromProto(msg.channel_message_ack(), ack);
       successCallback(ack);
     };
   }
@@ -467,7 +469,7 @@ void NRtClient::updateChatMessage(
 void NRtClient::removeChatMessage(
     const std::string& channelId,
     const std::string& messageId,
-    std::function<void(const NChannelMessageAck&)> successCallback,
+    std::function<void(const NRtChannelMessageAck&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -480,8 +482,8 @@ void NRtClient::removeChatMessage(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NChannelMessageAck ack;
-      assign(ack, msg.channel_message_ack());
+      NRtChannelMessageAck ack;
+      fromProto(msg.channel_message_ack(), ack);
       successCallback(ack);
     };
   }
@@ -490,7 +492,7 @@ void NRtClient::removeChatMessage(
   send(msg);
 }
 
-void NRtClient::createMatch(std::function<void(const NMatch&)> successCallback, RtErrorCallback errorCallback) {
+void NRtClient::createMatch(std::function<void(const NRtMatch&)> successCallback, RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
   ::nakama::realtime::Envelope msg;
@@ -501,8 +503,8 @@ void NRtClient::createMatch(std::function<void(const NMatch&)> successCallback, 
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NMatch match;
-      assign(match, msg.match());
+      NRtMatch match;
+      fromProto(msg.match(), match);
       successCallback(match);
     };
   }
@@ -514,7 +516,7 @@ void NRtClient::createMatch(std::function<void(const NMatch&)> successCallback, 
 void NRtClient::joinMatch(
     const std::string& matchId,
     const NStringMap& metadata,
-    std::function<void(const NMatch&)> successCallback,
+    std::function<void(const NRtMatch&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -531,8 +533,8 @@ void NRtClient::joinMatch(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NMatch match;
-      assign(match, msg.match());
+      NRtMatch match;
+      fromProto(msg.match(), match);
       successCallback(match);
     };
   }
@@ -543,7 +545,7 @@ void NRtClient::joinMatch(
 
 void NRtClient::joinMatchByToken(
     const std::string& token,
-    std::function<void(const NMatch&)> successCallback,
+    std::function<void(const NRtMatch&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -555,8 +557,8 @@ void NRtClient::joinMatchByToken(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NMatch match;
-      assign(match, msg.match());
+      NRtMatch match;
+      fromProto(msg.match(), match);
       successCallback(match);
     };
   }
@@ -592,7 +594,7 @@ void NRtClient::addMatchmaker(
     const NStringMap& stringProperties,
     const NStringDoubleMap& numericProperties,
     const std::optional<int32_t>& countMultiple,
-    std::function<void(const NMatchmakerTicket&)> successCallback,
+    std::function<void(const NRtMatchmakerTicket&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -620,8 +622,8 @@ void NRtClient::addMatchmaker(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NMatchmakerTicket ticket;
-      assign(ticket, msg.matchmaker_ticket());
+      NRtMatchmakerTicket ticket;
+      fromProto(msg.matchmaker_ticket(), ticket);
       successCallback(ticket);
     };
   }
@@ -654,7 +656,7 @@ void NRtClient::sendMatchData(
     const std::string& matchId,
     std::int64_t opCode,
     const NBytes& data,
-    const std::vector<NUserPresence>& presences) {
+    const std::vector<NRtUserPresence>& presences) {
   NLOG_INFO("...");
 
   ::nakama::realtime::Envelope msg;
@@ -683,8 +685,8 @@ void NRtClient::sendMatchData(
     if (!presence.username.empty())
       presenceData->set_username(presence.username);
 
-    if (!presence.status.empty())
-      presenceData->mutable_status()->set_value(presence.status);
+    if (presence.status)
+      presenceData->mutable_status()->set_value(*presence.status);
 
     presenceData->set_persistence(presence.persistence);
   }
@@ -694,7 +696,7 @@ void NRtClient::sendMatchData(
 
 void NRtClient::followUsers(
     const std::vector<std::string>& userIds,
-    std::function<void(const NStatus&)> successCallback,
+    std::function<void(const NRtStatus&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -709,8 +711,8 @@ void NRtClient::followUsers(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NStatus status;
-      assign(status, msg.status());
+      NRtStatus status;
+      fromProto(msg.status(), status);
       successCallback(status);
     };
   }
@@ -782,7 +784,7 @@ void NRtClient::rpc(
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
       NRpc rpc;
-      assign(rpc, msg.rpc());
+      fromProto(msg.rpc(), rpc);
       successCallback(rpc);
     };
   }
@@ -793,7 +795,7 @@ void NRtClient::rpc(
 
 void NRtClient::acceptPartyMember(
     const std::string& partyId,
-    NUserPresence& presence,
+    NRtUserPresence& presence,
     std::function<void()> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
@@ -824,7 +826,7 @@ void NRtClient::addMatchmakerParty(
     const NStringMap& stringProperties,
     const NStringDoubleMap& numericProperties,
     const std::optional<int32_t>& countMultiple,
-    std::function<void(const NPartyMatchmakerTicket&)> successCallback,
+    std::function<void(const NRtPartyMatchmakerTicket&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -850,8 +852,8 @@ void NRtClient::addMatchmakerParty(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NPartyMatchmakerTicket ticket;
-      assign(ticket, msg.party_matchmaker_ticket());
+      NRtPartyMatchmakerTicket ticket;
+      fromProto(msg.party_matchmaker_ticket(), ticket);
       successCallback(ticket);
     };
   }
@@ -883,7 +885,7 @@ void NRtClient::closeParty(
 void NRtClient::createParty(
     bool open,
     int maxSize,
-    std::function<void(const NParty&)> successCallback,
+    std::function<void(const NRtParty&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -896,8 +898,8 @@ void NRtClient::createParty(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NParty party;
-      assign(party, msg.party());
+      NRtParty party;
+      fromProto(msg.party(), party);
       successCallback(party);
     };
   }
@@ -947,7 +949,7 @@ void NRtClient::leaveParty(
 
 void NRtClient::listPartyJoinRequests(
     const std::string& partyId,
-    std::function<void(const NPartyJoinRequest&)> successCallback,
+    std::function<void(const NRtPartyJoinRequest&)> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
 
@@ -959,8 +961,8 @@ void NRtClient::listPartyJoinRequests(
 
   if (successCallback) {
     ctx->successCallback = [successCallback](::nakama::realtime::Envelope& msg) {
-      NPartyJoinRequest joinRequest;
-      assign(joinRequest, msg.party_join_request());
+      NRtPartyJoinRequest joinRequest;
+      fromProto(msg.party_join_request(), joinRequest);
       successCallback(joinRequest);
     };
   }
@@ -971,7 +973,7 @@ void NRtClient::listPartyJoinRequests(
 
 void NRtClient::promotePartyMember(
     const std::string& partyId,
-    NUserPresence& partyMember,
+    NRtUserPresence& partyMember,
     std::function<void()> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
@@ -1019,7 +1021,7 @@ void NRtClient::removeMatchmakerParty(
 
 void NRtClient::removePartyMember(
     const std::string& partyId,
-    NUserPresence& presence,
+    NRtUserPresence& presence,
     std::function<void()> successCallback,
     RtErrorCallback errorCallback) {
   NLOG_INFO("...");
@@ -1073,15 +1075,15 @@ void NRtClient::ping(std::function<void()> successCallback, RtErrorCallback erro
   send(msg);
 }
 
-std::future<NChannelPtr> NRtClient::joinChatAsync(
+std::future<NRtChannelPtr> NRtClient::joinChatAsync(
     const std::string& target,
-    NChannelType type,
+    NRtChannelJoinType type,
     const std::optional<bool>& persistence,
     const std::optional<bool>& hidden) {
-  auto promise = std::make_shared<std::promise<NChannelPtr>>();
+  auto promise = std::make_shared<std::promise<NRtChannelPtr>>();
 
   joinChat(
-      target, type, persistence, hidden, [=](NChannelPtr channel) { promise->set_value(channel); },
+      target, type, persistence, hidden, [=](NRtChannelPtr channel) { promise->set_value(channel); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
@@ -1094,25 +1096,25 @@ std::future<void> NRtClient::leaveChatAsync(const std::string& channelId) {
   return promise->get_future();
 }
 
-std::future<NChannelMessageAck>
+std::future<NRtChannelMessageAck>
 NRtClient::writeChatMessageAsync(const std::string& channelId, const std::string& content) {
-  auto promise = std::make_shared<std::promise<NChannelMessageAck>>();
+  auto promise = std::make_shared<std::promise<NRtChannelMessageAck>>();
 
   writeChatMessage(
-      channelId, content, [=](const NChannelMessageAck& ack) { promise->set_value(ack); },
+      channelId, content, [=](const NRtChannelMessageAck& ack) { promise->set_value(ack); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
 }
 
-std::future<NChannelMessageAck> NRtClient::updateChatMessageAsync(
+std::future<NRtChannelMessageAck> NRtClient::updateChatMessageAsync(
     const std::string& channelId,
     const std::string& messageId,
     const std::string& content) {
-  auto promise = std::make_shared<std::promise<NChannelMessageAck>>();
+  auto promise = std::make_shared<std::promise<NRtChannelMessageAck>>();
 
   updateChatMessage(
-      channelId, messageId, content, [=](const NChannelMessageAck& ack) { promise->set_value(ack); },
+      channelId, messageId, content, [=](const NRtChannelMessageAck& ack) { promise->set_value(ack); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
@@ -1125,31 +1127,31 @@ std::future<void> NRtClient::removeChatMessageAsync(const std::string& channelId
   return promise->get_future();
 }
 
-std::future<NMatch> NRtClient::createMatchAsync() {
-  auto promise = std::make_shared<std::promise<NMatch>>();
+std::future<NRtMatch> NRtClient::createMatchAsync() {
+  auto promise = std::make_shared<std::promise<NRtMatch>>();
 
   createMatch(
-      [=](const NMatch& match) { promise->set_value(match); },
+      [=](const NRtMatch& match) { promise->set_value(match); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
 }
 
-std::future<NMatch> NRtClient::joinMatchAsync(const std::string& matchId, const NStringMap& metadata) {
-  auto promise = std::make_shared<std::promise<NMatch>>();
+std::future<NRtMatch> NRtClient::joinMatchAsync(const std::string& matchId, const NStringMap& metadata) {
+  auto promise = std::make_shared<std::promise<NRtMatch>>();
 
   joinMatch(
-      matchId, metadata, [=](const NMatch& match) { promise->set_value(match); },
+      matchId, metadata, [=](const NRtMatch& match) { promise->set_value(match); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
 }
 
-std::future<NMatch> NRtClient::joinMatchByTokenAsync(const std::string& token) {
-  auto promise = std::make_shared<std::promise<NMatch>>();
+std::future<NRtMatch> NRtClient::joinMatchByTokenAsync(const std::string& token) {
+  auto promise = std::make_shared<std::promise<NRtMatch>>();
 
   joinMatchByToken(
-      token, [=](const NMatch& match) { promise->set_value(match); },
+      token, [=](const NRtMatch& match) { promise->set_value(match); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
@@ -1162,18 +1164,18 @@ std::future<void> NRtClient::leaveMatchAsync(const std::string& matchId) {
   return promise->get_future();
 }
 
-std::future<NMatchmakerTicket> NRtClient::addMatchmakerAsync(
+std::future<NRtMatchmakerTicket> NRtClient::addMatchmakerAsync(
     const std::optional<int32_t>& minCount,
     const std::optional<int32_t>& maxCount,
     const std::optional<std::string>& query,
     const NStringMap& stringProperties,
     const NStringDoubleMap& numericProperties,
     const std::optional<int32_t>& countMultiple) {
-  auto promise = std::make_shared<std::promise<NMatchmakerTicket>>();
+  auto promise = std::make_shared<std::promise<NRtMatchmakerTicket>>();
 
   addMatchmaker(
       minCount, maxCount, query, stringProperties, numericProperties, countMultiple,
-      [=](const NMatchmakerTicket& ticket) { promise->set_value(ticket); },
+      [=](const NRtMatchmakerTicket& ticket) { promise->set_value(ticket); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
@@ -1190,18 +1192,18 @@ std::future<void> NRtClient::sendMatchDataAsync(
     const std::string& matchId,
     std::int64_t opCode,
     const NBytes& data,
-    const std::vector<NUserPresence>& presences) {
-  sendMatchData(matchId, opCode, data);
+    const std::vector<NRtUserPresence>& presences) {
+  sendMatchData(matchId, opCode, data, presences);
   auto promise = std::make_shared<std::promise<void>>();
   promise->set_value();
   return promise->get_future();
 }
 
-std::future<NStatus> NRtClient::followUsersAsync(const std::vector<std::string>& userIds) {
-  auto promise = std::make_shared<std::promise<NStatus>>();
+std::future<NRtStatus> NRtClient::followUsersAsync(const std::vector<std::string>& userIds) {
+  auto promise = std::make_shared<std::promise<NRtStatus>>();
 
   followUsers(
-      userIds, [=](const NStatus& ticket) { promise->set_value(ticket); },
+      userIds, [=](const NRtStatus& ticket) { promise->set_value(ticket); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
@@ -1233,14 +1235,14 @@ std::future<NRpc> NRtClient::rpcAsync(const std::string& id, const std::optional
   return promise->get_future();
 }
 
-std::future<void> NRtClient::acceptPartyMemberAsync(const std::string& partyId, NUserPresence& presence) {
+std::future<void> NRtClient::acceptPartyMemberAsync(const std::string& partyId, NRtUserPresence& presence) {
   acceptPartyMember(partyId, presence);
   auto promise = std::make_shared<std::promise<void>>();
   promise->set_value();
   return promise->get_future();
 }
 
-std::future<NPartyMatchmakerTicket> NRtClient::addMatchmakerPartyAsync(
+std::future<NRtPartyMatchmakerTicket> NRtClient::addMatchmakerPartyAsync(
     const std::string& partyId,
     const std::string& query,
     int32_t minCount,
@@ -1248,11 +1250,11 @@ std::future<NPartyMatchmakerTicket> NRtClient::addMatchmakerPartyAsync(
     const NStringMap& stringProperties,
     const NStringDoubleMap& numericProperties,
     const std::optional<int32_t>& countMultiple) {
-  auto promise = std::make_shared<std::promise<NPartyMatchmakerTicket>>();
+  auto promise = std::make_shared<std::promise<NRtPartyMatchmakerTicket>>();
 
   addMatchmakerParty(
       partyId, query, minCount, maxCount, stringProperties, numericProperties, countMultiple,
-      [=](const NPartyMatchmakerTicket& ticket) { promise->set_value(ticket); },
+      [=](const NRtPartyMatchmakerTicket& ticket) { promise->set_value(ticket); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
@@ -1265,11 +1267,11 @@ std::future<void> NRtClient::closePartyAsync(const std::string& partyId) {
   return promise->get_future();
 }
 
-std::future<NParty> NRtClient::createPartyAsync(bool open, int maxSize) {
-  auto promise = std::make_shared<std::promise<NParty>>();
+std::future<NRtParty> NRtClient::createPartyAsync(bool open, int maxSize) {
+  auto promise = std::make_shared<std::promise<NRtParty>>();
 
   createParty(
-      open, maxSize, [=](const NParty& party) { promise->set_value(party); },
+      open, maxSize, [=](const NRtParty& party) { promise->set_value(party); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
@@ -1289,17 +1291,17 @@ std::future<void> NRtClient::leavePartyAsync(const std::string& partyId) {
   return promise->get_future();
 }
 
-std::future<NPartyJoinRequest> NRtClient::listPartyJoinRequestsAsync(const std::string& partyId) {
-  auto promise = std::make_shared<std::promise<NPartyJoinRequest>>();
+std::future<NRtPartyJoinRequest> NRtClient::listPartyJoinRequestsAsync(const std::string& partyId) {
+  auto promise = std::make_shared<std::promise<NRtPartyJoinRequest>>();
 
   listPartyJoinRequests(
-      partyId, [=](const NPartyJoinRequest& partyJoinRequest) { promise->set_value(partyJoinRequest); },
+      partyId, [=](const NRtPartyJoinRequest& partyJoinRequest) { promise->set_value(partyJoinRequest); },
       [=](const NRtError& error) { promise->set_exception(std::make_exception_ptr<NRtException>(error)); });
 
   return promise->get_future();
 }
 
-std::future<void> NRtClient::promotePartyMemberAsync(const std::string& partyId, NUserPresence& partyMember) {
+std::future<void> NRtClient::promotePartyMemberAsync(const std::string& partyId, NRtUserPresence& partyMember) {
   promotePartyMember(partyId, partyMember);
   auto promise = std::make_shared<std::promise<void>>();
   promise->set_value();
@@ -1313,7 +1315,7 @@ std::future<void> NRtClient::removeMatchmakerPartyAsync(const std::string& party
   return promise->get_future();
 }
 
-std::future<void> NRtClient::removePartyMemberAsync(const std::string& partyId, NUserPresence& presence) {
+std::future<void> NRtClient::removePartyMemberAsync(const std::string& partyId, NRtUserPresence& presence) {
   removePartyMember(partyId, presence);
   auto promise = std::make_shared<std::promise<void>>();
   promise->set_value();
@@ -1388,8 +1390,8 @@ void NRtClient::reqInternalError(int32_t cid, const NRtError& error) {
   }
 }
 
-void NRtClient::cancelAllRequests(RtErrorCode code) {
-  NRtError err(code, "");
+void NRtClient::cancelAllRequests(ErrorCode code) {
+  NRtError err{static_cast<int32_t>(code), "", {}};
   std::lock_guard<std::mutex> lock(_reqContextsLock);
   for (auto& r : _reqContexts) {
     if (r.second->errorCallback) {
@@ -1462,15 +1464,15 @@ void NRtClient::send(const ::nakama::realtime::Envelope& msg) {
 
     if (_protocol->serialize(msg, bytes)) {
       if (!_transport->send(bytes)) {
-        reqInternalError(cid, NRtError(RtErrorCode::TRANSPORT_ERROR, "Send message failed"));
+        reqInternalError(cid, NRtError{static_cast<int32_t>(ErrorCode::InternalError), "Send message failed", {}});
         _transport->disconnect();
       }
       _lastMessageTs = getUnixTimestampMs();
     } else {
-      reqInternalError(cid, NRtError(RtErrorCode::TRANSPORT_ERROR, "Serialize message failed"));
+      reqInternalError(cid, NRtError{static_cast<int32_t>(ErrorCode::InternalError), "Serialize message failed", {}});
     }
   } else {
-    reqInternalError(cid, NRtError(RtErrorCode::CONNECT_ERROR, "Not connected"));
+    reqInternalError(cid, NRtError{static_cast<int32_t>(ErrorCode::ConnectionError), "Not connected", {}});
   }
 }
 

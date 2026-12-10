@@ -126,22 +126,22 @@ void test_stress_storageFlood() {
     test.addSession(session);
 
     const int count = 50;
-    vector<NStorageObjectWrite> objects;
+    vector<NWriteStorageObject> objects;
 
     for (int i = 0; i < count; i++) {
-      NStorageObjectWrite obj;
+      NWriteStorageObject obj;
       obj.collection = "stress_test";
       obj.key = "item_" + to_string(i);
       obj.value = "{ \"index\": " + to_string(i) + " }";
-      obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-      obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+      obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+      obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
       objects.push_back(obj);
     }
 
     NStorageObjectAcks acks = test.client->writeStorageObjectsAsync(session, objects).get();
 
-    NLOG_INFO("Storage flood: " + to_string(acks.size()) + "/" + to_string(count) + " acks received");
-    test.stopTest(acks.size() == static_cast<size_t>(count));
+    NLOG_INFO("Storage flood: " + to_string(acks.acks.size()) + "/" + to_string(count) + " acks received");
+    test.stopTest(acks.acks.size() == static_cast<size_t>(count));
   } catch (const exception& e) {
     NLOG_INFO("test failed: " + string(e.what()));
     test.stopTest(false);

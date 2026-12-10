@@ -228,13 +228,13 @@ void test_retry_storageIdempotent() {
     test.addSession(session);
     string collection = "retry_idem_" + TestGuid::newGuid();
 
-    vector<NStorageObjectWrite> objects;
-    NStorageObjectWrite obj;
+    vector<NWriteStorageObject> objects;
+    NWriteStorageObject obj;
     obj.collection = collection;
     obj.key = "idempotent_key";
     obj.value = "{ \"attempt\": 1 }";
-    obj.permissionRead = NStoragePermissionRead::OWNER_READ;
-    obj.permissionWrite = NStoragePermissionWrite::OWNER_WRITE;
+    obj.permissionRead = static_cast<int32_t>(NStoragePermissionRead::OWNER_READ);
+    obj.permissionWrite = static_cast<int32_t>(NStoragePermissionWrite::OWNER_WRITE);
     objects.push_back(obj);
 
     // First write

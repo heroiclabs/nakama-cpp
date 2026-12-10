@@ -33,7 +33,7 @@ void test_rt_create_match() {
   bool createStatus = false;
   test1.rtClient->connectAsync(session, createStatus, NTest::RtProtocol).get();
 
-  NMatch match = test1.rtClient->createMatchAsync().get();
+  NRtMatch match = test1.rtClient->createMatchAsync().get();
 
   test1.stopTest(true);
 
@@ -67,14 +67,14 @@ void test_rt_matchmaker() {
   NLOG_INFO("done 1");
   NLOG_INFO("connected");
 
-  auto matchedPromise = std::promise<NMatchmakerMatchedPtr>();
-  auto matched2Promise = std::promise<NMatchmakerMatchedPtr>();
+  auto matchedPromise = std::promise<NRtMatchmakerMatchedPtr>();
+  auto matched2Promise = std::promise<NRtMatchmakerMatchedPtr>();
 
   test1.listener.setMatchmakerMatchedCallback(
-      [&test1, &matchedPromise](NMatchmakerMatchedPtr matched) { matchedPromise.set_value(matched); });
+      [&test1, &matchedPromise](NRtMatchmakerMatchedPtr matched) { matchedPromise.set_value(matched); });
 
   test2.listener.setMatchmakerMatchedCallback(
-      [&test2, &matched2Promise](NMatchmakerMatchedPtr matched) { matched2Promise.set_value(matched); });
+      [&test2, &matched2Promise](NRtMatchmakerMatchedPtr matched) { matched2Promise.set_value(matched); });
 
   const int minCount = 2;
   const int maxCount = 2;
@@ -85,17 +85,17 @@ void test_rt_matchmaker() {
 
   NLOG_INFO("adding matchmaker");
 
-  NMatchmakerTicket ticket =
+  NRtMatchmakerTicket ticket =
       test1.rtClient->addMatchmakerAsync(minCount, maxCount, query, stringProperties, numericProperties, countMultiple)
           .get();
-  NMatchmakerTicket ticket2 =
+  NRtMatchmakerTicket ticket2 =
       test2.rtClient->addMatchmakerAsync(minCount, maxCount, query, stringProperties, numericProperties, countMultiple)
           .get();
 
   NLOG_INFO("got tickets");
 
-  NMatchmakerMatchedPtr matched = matchedPromise.get_future().get();
-  NMatchmakerMatchedPtr matched2 = matched2Promise.get_future().get();
+  NRtMatchmakerMatchedPtr matched = matchedPromise.get_future().get();
+  NRtMatchmakerMatchedPtr matched2 = matched2Promise.get_future().get();
 
   NLOG_INFO("got matched");
   NLOG_INFO(matched->matchId);

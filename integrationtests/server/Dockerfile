@@ -1,4 +1,4 @@
-ARG NAKAMA_VERSION=3.37.0
+ARG NAKAMA_VERSION=3.39.0
 
 FROM registry.heroiclabs.com/heroiclabs/nakama-pluginbuilder:${NAKAMA_VERSION} AS builder
 

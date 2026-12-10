@@ -33,8 +33,8 @@ void test_rt_joinChat() {
   // data must be JSON
   std::string json_data = "{\"msg\":\"Hello there!\"}";
 
-  const NChannelPtr channel = test.rtClient->joinChatAsync("chat", NChannelType::ROOM, {}, {}).get();
-  const NChannelMessageAck ack = test.rtClient->writeChatMessageAsync(channel->id, json_data).get();
+  const NRtChannelPtr channel = test.rtClient->joinChatAsync("chat", NRtChannelJoinType::ROOM, {}, {}).get();
+  const NRtChannelMessageAck ack = test.rtClient->writeChatMessageAsync(channel->id, json_data).get();
 
   NLOG_INFO("call stop test");
   test.stopTest(ack.channelId == channel->id);
@@ -52,7 +52,7 @@ void test_rt_joinGroupChat() {
   test.rtClient->connectAsync(session, createStatus, NTest::RtProtocol).get();
   const NGroup group =
       test.client->createGroupAsync(session, TestGuid::newGuid(), "a group for chatting", "", "", false, {}).get();
-  const NChannelPtr channelPtr = test.rtClient->joinChatAsync(group.id, NChannelType::GROUP, {}, {}).get();
+  const NRtChannelPtr channelPtr = test.rtClient->joinChatAsync(group.id, NRtChannelJoinType::GROUP, {}, {}).get();
   test.stopTest(true);
 }
 } // namespace Test

@@ -67,5 +67,9 @@
       ]
     }
   },
-  "overrides": [{ "name": "protobuf", "version": "3.21.12", "port-version": 4 }]
+  "overrides": [
+    { "name": "protobuf", "version": "3.21.12", "port-version": 4 },
+    { "name": "grpc", "version": "1.51.1", "port-version": 3 },
+    { "name": "upb", "version": "2022-06-21", "port-version": 1 }
+  ]
 }
