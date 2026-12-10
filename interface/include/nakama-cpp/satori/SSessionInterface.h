@@ -19,12 +19,12 @@
 #include <memory>
 #include <string>
 
-#include <nakama-cpp/NExport.h>
+#include <nakama-cpp/satori/SExport.h>
 #include <nakama-cpp/satori/STypes.gen.h>
 
 SATORI_NAMESPACE_BEGIN
 
-class NAKAMA_API SSessionInterface {
+class SATORI_API SSessionInterface {
 public:
   virtual ~SSessionInterface();
 
@@ -100,6 +100,6 @@ using SSessionPtr = std::shared_ptr<SSessionInterface>;
  * @param token The authentication token from a <c>SSessionInterface</c>.
  * @return A session restored from the authentication token.
  */
-NAKAMA_API SSessionPtr restoreSession(const std::string& token, const std::string& refreshToken);
+SATORI_API SSessionPtr restoreSession(const std::string& token, const std::string& refreshToken);
 
 SATORI_NAMESPACE_END

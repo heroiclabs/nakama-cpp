@@ -18,7 +18,8 @@
 
 #include "nakama-cpp/ClientFactory.h"
 #include "SClientInterface.h"
+#include "SExport.h"
 
 namespace Satori {
-	NAKAMA_API Satori::SClientPtr createRestClient(const Nakama::NClientParameters& parameters, Nakama::NHttpTransportPtr httpTransport = nullptr);
+	SATORI_API Satori::SClientPtr createRestClient(const Nakama::NClientParameters& parameters, Nakama::NHttpTransportPtr httpTransport = nullptr);
 }

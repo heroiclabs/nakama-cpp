@@ -20,6 +20,7 @@
 #include <future>
 #include <memory>
 
+#include "SExport.h"
 #include "SSessionInterface.h"
 #include "STypes.gen.h"
 #include "nakama-cpp/NClientInterface.h"
@@ -64,7 +65,7 @@ struct SRetryConfig {
  * Every method has a callback variant and an Async variant returning a std::future. Callbacks and futures are only
  * completed from tick(), which must be called periodically (recommended every 50ms).
  */
-class NAKAMA_API SClientInterface {
+class SATORI_API SClientInterface {
 public:
   virtual ~SClientInterface();
 

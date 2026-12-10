@@ -18,7 +18,6 @@
 
 #pragma once
 
-#include <nakama-cpp/NExport.h>
 #include <nakama-cpp/satori/SExport.h>
 #include <nakama-cpp/satori/STypes.gen.h>
 

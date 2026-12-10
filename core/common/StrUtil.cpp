@@ -131,7 +131,7 @@ static NTimestamp getJwtSecondsClaimMs(const std::string& token, const char* cla
 
   rapidjson::Document doc;
   if (doc.Parse(json.c_str()).HasParseError() || !doc.IsObject() || !doc.HasMember(claim) ||
-      !doc[claim].IsNumber()) {
+      !doc[claim].IsInt64()) {
     return 0;
   }
   return static_cast<NTimestamp>(doc[claim].GetInt64()) * 1000;
@@ -162,6 +162,16 @@ uint64_t parseIso8601(const std::string& str) {
     ms = std::stoi(frac.substr(0, 3));
   }
 
+  // Take timezone offset into account
+  int64_t offsetSec = 0;
+  auto tz = str.find_first_of("+-", str.find('T'));
+  if (tz != std::string::npos) {
+    int offHour = 0, offMin = 0;
+    if (sscanf(str.c_str() + tz + 1, "%d:%d", &offHour, &offMin) == 2) {
+      offsetSec = (offHour * 3600 + offMin * 60) * (str[tz] == '-' ? -1 : 1);
+    }
+  }
+
   struct tm t = {};
   t.tm_year = year - 1900;
   t.tm_mon = month - 1;
@@ -174,7 +184,7 @@ uint64_t parseIso8601(const std::string& str) {
 #else
   time_t secs = timegm(&t);
 #endif
-  return static_cast<uint64_t>(secs) * 1000 + ms;
+  return static_cast<uint64_t>((static_cast<int64_t>(secs) - offsetSec) * 1000 + ms);
 }
 
 std::string timestampToIso8601(uint64_t ts) {
